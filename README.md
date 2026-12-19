@@ -1,12 +1,15 @@
 # FrameHANS v1.1.0
 
-Monitor FPS dan hardware lokal untuk Windows 11 x64. Aplikasi desktop ini memakai C#, .NET 10 dan WPF. Tidak perlu Python, akun, atau internet saat memantau.
+Monitor FPS dan hardware lokal untuk Windows 11 x64. Aplikasi desktop ini memakai C#, .NET 10 dan WPF. Pemantauan FPS dan hardware bisa berjalan offline tanpa Python atau akun.
 
 ## Yang baru di v1.1.0
 
 - **Monitor PC** menampilkan grafik CPU, GPU, dan RAM berdampingan. Tabel penyimpanan memisahkan kapasitas drive dari aktivitas baca dan tulis.
-- **Sesi FPS** menampilkan FPS saat ini, rata-rata, puncak, dan 1% low setelah rekaman dimulai. Grafik waktu antar-frame membantu melihat kapan gerakan mulai tersendat.
+- **Monitor PC** menampilkan FPS saat ini, rata-rata, puncak, dan 1% low setelah rekaman dimulai.
 - **FPS Viewer** menampilkan pratinjau overlay dengan data PC saat ini. Coba posisi, ukuran teks, dan kepekatan latar sebelum menampilkannya di game.
+- FrameHANS otomatis mendeteksi aplikasi aktif yang memenuhi layar, lalu mulai merekam FPS tanpa memilih proses terlebih dahulu. Pemilihan proses manual masih tersedia.
+- Tampilan pembuka menyiapkan data hardware sebelum dashboard digunakan. Ping ke IP atau hostname pilihan bisa diuji manual dan ditampilkan di overlay.
+- Pembacaan suhu dan daya CPU dapat memakai sensor PawnIO. Sensor motherboard juga menyediakan daftar kanal kipas yang bisa dipilih.
 - **Jendela aplikasi** memakai logo baru dan bilah judul gelap. Gunakan tombol kanan atas untuk meminimalkan, memperbesar, memulihkan ukuran, atau menutup jendela.
 
 ## Mulai memakai
@@ -15,11 +18,13 @@ Jika baru mengunduh kode dari GitHub, ikuti [langkah build](#build-dari-source) 
 
 1. Buka `app/FrameHANS.exe`. Biarkan file pendamping di folder yang sama. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
 2. Jalankan game dan masuk ke area bermain. Pilihan Fullscreen bisa tetap digunakan jika Windows mendukung komposisi overlay pada game itu.
-3. Klik **Muat ulang**, pilih proses game berdasarkan nama dan PID, lalu klik **Mulai**. Hindari memilih launcher.
+3. Saat aplikasi aktif memenuhi layar, FrameHANS mencoba memulai rekaman otomatis setelah dua pemeriksaan berturut-turut. Untuk memilih manual, klik **Muat ulang**, pilih nama aplikasi, lalu klik **Mulai**. Tombol **Stop** menahan perekaman otomatis untuk proses tersebut.
 4. Tekan **F8** untuk menampilkan atau menyembunyikan overlay. Di **FPS Viewer**, pilih FPS saja, Ringkas atau Detail. Atur posisi, ukuran dan kepekatan latar.
-5. Klik **Stop**, buka **Sesi FPS** dan pilih **Ekspor CSV** untuk menyimpan ringkasan. Sesi baru mengganti data sebelumnya.
+5. Klik **Stop** untuk menghentikan pemantauan proses saat ini.
 
 Jika tombol F8 dipakai aplikasi lain, gunakan tombol overlay di kanan atas. Saat game yang direkam aktif dan memenuhi layar, overlay mengikuti monitor game. Saat berpindah aplikasi, overlay dapat terlihat di desktop. Sembunyikan sebelum membagikan layar.
+
+Tombol **−** meminimalkan FrameHANS ke taskbar. Tombol **×** menghentikan pemantauan dan menutup aplikasi.
 
 ### Fullscreen
 
@@ -29,12 +34,14 @@ Pilihan Fullscreen dalam menu game dapat memakai beberapa jalur tampilan Windows
 
 ## Membaca hasil
 
+- **Ping** mengukur latensi ICMP ke IP atau hostname yang dimasukkan saat tombol **Uji ping** ditekan. Centang **Tampilkan ping** di **FPS Viewer** untuk menambahkan hasil terakhir ke overlay. Timeout berarti probe tidak mendapat balasan tepat waktu.
+
 - FPS menghitung panggilan present dari satu proses dan satu swap chain aktif. Frame yang terlihat pada monitor bisa berbeda. Puncak dan minimum berasal dari interval satu detik penuh. Refresh rate tidak dipakai untuk menghitung FPS.
 - Rata-rata memakai jumlah interval dibagi total durasi interval. 1% low memakai 1000 dibagi rata-rata 1% interval terlama dalam milidetik. Jumlah sampel dibulatkan ke atas. Nilai muncul setelah 100 frame. Grafik waktu antar-frame menampilkan sampel terakhir tiap detik dan dapat melewatkan lonjakan singkat.
 - Gunakan rute, resolusi dan durasi yang sama saat membandingkan kualitas grafis. Catat VSync dan pembatas FPS. FrameHANS tidak mengubah pengaturan game.
 - CPU, GPU, RAM dan disk mencakup seluruh PC. GPU memakai mesin tersibuk pada adapter dengan alokasi dedicated terbesar. Pada sistem multi-GPU identitas sensor dapat berbeda dari adapter yang digunakan game. Frekuensi CPU dapat berasal dari Windows jika sensor clock tidak tersedia.
 - Disk menunjukkan ruang terpakai, waktu aktif, baca dan tulis. Kapasitas dan laju menggunakan pembagi biner. Cache berasal dari penghitung Cache Bytes Windows.
-- Tanda — berarti data belum tersedia atau sensor tidak didukung. Pada pengujian lokal Intel Arc A310 LP melaporkan suhu dan daya. Suhu, daya dan kipas Ryzen 5 5600 belum terbaca.
+- Tanda — berarti data belum tersedia atau sensor tidak didukung. Pada Ryzen 5 5600, suhu dan daya dapat dibaca melalui PawnIO saat FrameHANS dijalankan sebagai Administrator. Ketersediaan sensor berbeda antarperangkat. Kanal Fan #2 pada PC uji belum dipastikan sebagai kipas CPU; pilih kanal yang sesuai di pengaturan sensor.
 
 ## Build dari source
 
@@ -51,11 +58,11 @@ Script mengambil PresentMon 2.6.1 x64 dari rilis resmi jika belum tersedia, meme
 
 Tutup aplikasi lalu jalankan `app\FrameHANS.exe --check` untuk menguji pembacaan FPS dengan animasi WPF internal. Overlay akan muncul sementara dan jendela akan mengecil, kembali, lalu menutup sendiri. Hasil FPS ini hanya berlaku untuk animasi uji.
 
-FrameHANS menyimpan hasil pemeriksaan di samping EXE. Berkas `check.txt` berisi statistik pengujian. Gambar `idle.png`, `check.png`, `session.png`, `viewer.png`, dan `narrow.png` memperlihatkan tampilan pada setiap tahap. Pengaturan overlay tersimpan di `settings.json`. Semua berkas ini tetap lokal.
+FrameHANS menyimpan hasil pemeriksaan di samping EXE. Berkas `check.txt` berisi statistik pengujian. Gambar `idle.png`, `check.png`, `viewer.png`, dan `narrow.png` memperlihatkan tampilan pada setiap tahap. Pengaturan overlay tersimpan di `settings.json`. Semua berkas ini tetap lokal.
 
 ## Batasan
 
-Pemilihan proses terbatas pada aplikasi berjendela. Jika frame tidak muncul, cek PID, pastikan game aktif dan periksa hak akses ETW untuk Performance Log Users. Game tertentu, fullscreen eksklusif dan proses dengan izin berbeda bisa membatasi pemantauan. Overlay memakai jendela terpisah tanpa injeksi. Kompatibilitas game perlu diuji satu per satu.
+Deteksi otomatis memakai ukuran dan fokus jendela. Browser dan aplikasi desktop dapat dipantau jika mengirim frame grafis. Untuk browser multi-proses, pembacaan bisa mencakup frame dari jendela lain milik browser yang sama. Jika frame tidak muncul, cek nama proses, pastikan game aktif dan periksa hak akses ETW untuk Performance Log Users. Game tertentu, fullscreen eksklusif dan proses dengan izin berbeda bisa membatasi pemantauan. Overlay memakai jendela terpisah tanpa injeksi. Kompatibilitas game perlu diuji satu per satu.
 
 ## Komponen
 

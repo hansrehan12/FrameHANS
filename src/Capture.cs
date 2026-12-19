@@ -29,7 +29,7 @@ sealed class Capture : IDisposable
     public int TargetPid { get; private set; }
     public string PresentMode { get; private set; } = "";
     int columns, pidIndex, chainIndex, timeIndex, deltaIndex, modeIndex;
-    public void Start(int pid)
+    public void Start(int pid, string? browser = null)
     {
         Stop();
         using (var f = File.OpenRead(exe))
@@ -42,9 +42,11 @@ sealed class Capture : IDisposable
             columns = 0;
             PresentMode = "";
         }
-        var p = new Process { StartInfo = Info($"--process_id {pid} --terminate_on_proc_exit --v1_metrics --output_stdout --no_console_stats --no_track_gpu") };
+        // Browser GPU processes can submit frames on behalf of the window process.
+        string filter = browser == null ? $"--process_id {pid} --terminate_on_proc_exit" : $"--process_name {browser}.exe";
+        var p = new Process { StartInfo = Info($"{filter} --v1_metrics --output_stdout --no_console_stats --no_track_gpu") };
         child = p;
-        p.OutputDataReceived += (_, e) => { if (e.Data is string line) lock (gate) { if (child == p) Parse(line, pid); } };
+        p.OutputDataReceived += (_, e) => { if (e.Data is string line) lock (gate) { if (child == p) Parse(line, browser == null ? pid : 0); } };
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is string line && line.Contains("error", StringComparison.OrdinalIgnoreCase))
@@ -82,9 +84,9 @@ sealed class Capture : IDisposable
             return;
         }
         int offset = a.Length - columns;
-        if (columns == 0 || offset < 0 || !int.TryParse(a[offset + pidIndex], out int id) || pid != id ||
+        if (columns == 0 || offset < 0 || !int.TryParse(a[offset + pidIndex], out int id) || (pid != 0 && pid != id) ||
             !Num(a[offset + timeIndex], out var t) || !Num(a[offset + deltaIndex], out var delta) || delta <= 0) return;
-        var key = a[offset + chainIndex];
+        var key = id + ":" + a[offset + chainIndex];
         if (chain != key)
         {
             if (chain != null && t - last < 2) return;

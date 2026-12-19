@@ -13,7 +13,7 @@ namespace FrameHANS;
 sealed partial class Main
 {
     const string Lime = "#BCF769", Mint = "#50E1C8", Lilac = "#B6A0FF", Surface = "#191E26", Base = "#101319", Edge = "#2A303A";
-    readonly Button[] tabs = new Button[3];
+    readonly System.Collections.Generic.List<Button> tabs = new();
     readonly StackPanel live = new(), welcome = new();
     readonly Grid landscape = new();
     readonly Polyline cpuGraph = new(), ramGraph = new();
@@ -51,7 +51,9 @@ sealed partial class Main
         Icon = logo.Source;
         var brand = Row(Space(logo, 15, 0, 9), Label("Frame", 16, White, true), Label("HANS", 16, Lime, true));
         var zoom = Caption("\uE922", "Perbesar", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
-        var controls = Row(Caption("\uE921", "Minimalkan", () => WindowState = WindowState.Minimized), zoom, Caption("\uE8BB", "Tutup", Close, true));
+        void Minimize() => WindowState = WindowState.Minimized;
+        var controls = Row(Caption("\uE921", "Minimalkan", Minimize), zoom,
+            Caption("\uE8BB", "Keluar", Close, true));
         WindowChrome.SetIsHitTestVisibleInChrome(controls, true);
         StateChanged += (_, _) =>
         {
@@ -62,20 +64,22 @@ sealed partial class Main
         var title = new Border { Height = 40, Background = Paint("#141920"), Child = Ends(brand, controls), BorderThickness = new(0, 0, 0, 1), BorderBrush = Paint(Edge) };
         var root = new DockPanel(); DockPanel.SetDock(title, Dock.Top); root.Children.Add(title);
         var nav = Row();
-        string[] names = { "Monitor PC", "Sesi FPS", "FPS Viewer" };
-        for (int i = 0; i < 3; i++)
+        string[] names = { "Monitor PC", "FPS Viewer" };
+        for (int i = 0; i < names.Length; i++)
         {
             int index = i; var tab = Btn(names[i], () => Page(index)); tab.FontSize = 15; tab.Padding = new(16, 9, 16, 9); tab.Margin = new(0, 0, 6, 0);
-            tabs[i] = tab; nav.Children.Add(tab);
+            tabs.Add(tab); nav.Children.Add(tab);
         }
+
+
         var header = Space(Ends(nav, overlayButton), 26, 15, 22, 15);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        windowBody.Child = root; Content = windowBody;
+        ThemeScroll(root); PrepareStartup(root);
     }
     static void StylePicker(ComboBox box)
     {
-        box.IsEditable = false; box.IsReadOnly = false; box.Height = 40; box.Foreground = Paint(White); box.FontSize = 14;
+        ThemeScroll(box); box.IsEditable = false; box.IsReadOnly = false; box.Height = 40; box.Foreground = Paint(White); box.FontSize = 14;
         box.Template = (ControlTemplate)XamlReader.Parse("""
 <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ComboBox">
 <Grid>
@@ -101,7 +105,7 @@ sealed partial class Main
 """);
     }
     // Static vector landscape only occupies the space reserved for the FPS chart before recording.
-    static DrawingImage Scenery()
+    static DrawingImage Scenery(double moonX = 432)
     {
         var group = new DrawingGroup();
         using (var dc = group.Open())
@@ -110,8 +114,8 @@ sealed partial class Main
             dc.DrawRectangle(new LinearGradientBrush(Paint("#121C29").Color, Paint("#36635D").Color, 90), null, new Rect(0, 0, 680, 216));
             var random = new Random(8);
             for (int i = 0; i < 90; i++) dc.DrawEllipse(Paint("#9AC5C9"), null, new Point(random.Next(680), random.Next(115)), .65, .65);
-            dc.DrawEllipse(new LinearGradientBrush(Paint("#E1FF97").Color, Paint("#68EFC0").Color, 90), null, new(432, 105), 72, 72);
-            for (int i = 0; i < 9; i++) dc.DrawRectangle(Paint("#305251"), null, new Rect(357, 91 + i * 8, 150, 1 + i * .47));
+            dc.DrawEllipse(new LinearGradientBrush(Paint("#E1FF97").Color, Paint("#68EFC0").Color, 90), null, new(moonX, 94), 90, 90);
+            for (int i = 0; i < 9; i++) dc.DrawRectangle(Paint("#305251"), null, new Rect(moonX - 92, 83 + i * 9, 184, 1 + i * .47));
             void Ridge(string color, params double[] y)
             {
                 var shape = new StreamGeometry(); using (var ctx = shape.Open())

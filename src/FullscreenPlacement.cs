@@ -20,11 +20,28 @@ namespace FrameHANS
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
+        static bool Covers(Rect bounds, Rect area) =>
+            bounds.Left <= area.Left + 2 && bounds.Top <= area.Top + 2 &&
+            bounds.Right >= area.Right - 2 && bounds.Bottom >= area.Bottom - 2;
+        static bool FillsMonitor(IntPtr window, Rect bounds, MonitorInfo monitor) =>
+            Covers(bounds, monitor.Screen) || (IsZoomed(window) && Covers(bounds, monitor.Work));
+
         const uint NoSize = 1, NoActivate = 0x10, NoOwnerZOrder = 0x200;
         static readonly IntPtr Topmost = new IntPtr(-1);
         IntPtr lastGame;
         long nextCheck;
         public void Reset() { lastGame = IntPtr.Zero; nextCheck = 0; }
+        public static int ForegroundCandidate()
+        {
+            IntPtr window = GetForegroundWindow();
+            if (window == IntPtr.Zero || IsIconic(window) || !IsWindowVisible(window) ||
+                GetWindowThreadProcessId(window, out uint pid) == 0 || pid == Environment.ProcessId) return 0;
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (!GetMonitorInfo(MonitorFromWindow(window, 2), ref info) ||
+                !GetWindowRect(window, out var bounds)) return 0;
+            return FillsMonitor(window, bounds, info) ? (int)pid : 0;
+        }
         public static bool GameAbove(IntPtr game, IntPtr hud)
         {
             // Bound traversal even if another application rearranges windows during this check.

@@ -45,7 +45,7 @@ sealed partial class Main
             if (msg == 0x312 && a.ToInt32() == 12) { Toggle(); handled = true; }
             return IntPtr.Zero;
         });
-        if (!registered) overlayButton.Content = "Tampilkan overlay (F8 sibuk)";
+        UpdateOverlayButton();
         overlay.Content = lines; overlay.SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(overlay).Handle;
@@ -62,15 +62,16 @@ sealed partial class Main
         var opacity = new Slider { Minimum = 0, Maximum = 100, Value = options.Opacity, Margin = new(0, 10, 20, 0) };
         var sizeLabel = Label("", 14, Lime, true); var opacityLabel = Label("", 14, Lime, true);
         var mini = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(18) };
-        var preview = new Grid { Height = 255, ClipToBounds = true };
-        preview.Children.Add(new System.Windows.Controls.Image { Source = Scenery(), Stretch = Stretch.UniformToFill });
+        var preview = new Grid { Height = 310, ClipToBounds = true };
+        preview.Children.Add(new System.Windows.Controls.Image { Source = Scenery(345), Stretch = Stretch.UniformToFill });
         preview.Children.Add(mini);
         preview.SizeChanged += (_, _) => preview.Clip = new RectangleGeometry(new Rect(0, 0, preview.ActualWidth, preview.ActualHeight), 10, 10);
-        var inputs = Stack(Label("Tampilan overlay", 20, White, true), Space(Columns(Stack(Label("Mode", 13, Muted), mode), Stack(Label("Posisi", 13, Muted), corner)), 0, 17), Space(Ends(Label("Ukuran teks"), sizeLabel), 0, 18, 20), size, Space(Ends(Label("Kepekatan latar"), opacityLabel), 0, 14, 20), opacity);
+        var showPing = new CheckBox { Content = "Tampilkan ping", IsChecked = options.ShowGooglePing, Foreground = Paint(White) };
+        var inputs = Stack(Label("Tampilan overlay", 20, White, true), Space(Columns(Stack(Label("Mode", 13, Muted), mode), Stack(Label("Posisi", 13, Muted), corner)), 0, 17), Space(Ends(Label("Ukuran teks"), sizeLabel), 0, 18, 20), size, Space(Ends(Label("Kepekatan latar"), opacityLabel), 0, 14, 20), opacity, Space(showPing, 0, 12));
         settings.Children.Add(PanelBox(Stack(Columns(inputs, preview), Rule(), Label("F8 menampilkan overlay. Saat game memenuhi layar, overlay mengikuti monitor game.", 14, Muted), Space(displayInfo, 0, 7)), 22));
         void Change()
         {
-            options = new() { Mode = mode.SelectedIndex, Corner = corner.SelectedIndex, Size = size.Value, Opacity = opacity.Value };
+            options = new() { FanId = options.FanId, PingTarget = options.PingTarget, ShowGooglePing = showPing.IsChecked == true, Mode = mode.SelectedIndex, Corner = corner.SelectedIndex, Size = size.Value, Opacity = opacity.Value };
             sizeLabel.Text = $"{size.Value:0} px"; opacityLabel.Text = $"{opacity.Value:0}%";
             mini.HorizontalAlignment = options.Corner % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             mini.VerticalAlignment = options.Corner < 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
@@ -78,14 +79,34 @@ sealed partial class Main
         }
         previewLines = mini;
         size.TickFrequency = 1; size.IsSnapToTickEnabled = true; opacity.TickFrequency = 5; opacity.IsSnapToTickEnabled = true;
-        mode.SelectionChanged += (_, _) => Change(); corner.SelectionChanged += (_, _) => Change(); size.ValueChanged += (_, _) => Change(); opacity.ValueChanged += (_, _) => Change(); Change();
+        mode.SelectionChanged += (_, _) => Change(); corner.SelectionChanged += (_, _) => Change(); size.ValueChanged += (_, _) => Change(); opacity.ValueChanged += (_, _) => Change();
+        showPing.Checked += (_, _) => Change(); showPing.Unchecked += (_, _) => Change(); Change();
     }
     void Toggle()
     {
-        if (overlay.IsVisible) { overlay.Hide(); placement.Reset(); followsGame = false; prior = ""; }
-        else { RenderOverlay(); overlay.Show(); UpdatePlacement(); }
-        overlayButton.Content = (registered ? "F8   " : "") + (overlay.IsVisible ? "Sembunyikan overlay" : "Tampilkan overlay");
+        if (automaticCapture) autoOverlay = !overlay.IsVisible;
+        SetOverlayVisible(!overlay.IsVisible);
     }
+
+    void SetOverlayVisible(bool visible)
+    {
+        if (overlay.IsVisible == visible) return;
+        if (visible) { RenderOverlay(); overlay.Show(); UpdatePlacement(); }
+        else { overlay.Hide(); placement.Reset(); followsGame = false; prior = ""; }
+        UpdateOverlayButton();
+    }
+
+    void UpdateOverlayButton()
+    {
+        var shortcut = new Border { CornerRadius = new(4), BorderBrush = Paint(Edge), BorderThickness = new(1),
+            Padding = new(6, 2, 6, 2), Child = Label("F8", 11, Muted, true) };
+        string action = overlay.IsVisible ? "Sembunyikan overlay" : "Tampilkan overlay";
+        overlayButton.Content = Row(Label(overlay.IsVisible ? "⊙  Overlay" : "◉  Overlay", 14, overlay.IsVisible ? Lime : White),
+            Space(shortcut, 10));
+        overlayButton.ToolTip = registered ? action + " (F8)" : action + " · F8 tidak tersedia";
+        System.Windows.Automation.AutomationProperties.SetName(overlayButton, action);
+    }
+
     StackPanel? previewLines;
     string prior = "";
     void RenderOverlay()
@@ -95,7 +116,8 @@ sealed partial class Main
         string fps = r.Current > 0 ? F(r.Current) : "—";
         string extra(double? t, double? c) => o.Mode != 2 ? "" : (t == null ? "" : "  " + F(t, " °C")) + (c == null ? "" : "  " + F(c, " MHz"));
         string frame = o.Mode == 2 && r.Ms > 0 ? "   " + F(r.Ms, " ms", "0.00") : "";
-        string key = string.Join("|", gpu, cpu, ram, vram, fps, extra(s.GpuTemp, s.GClock), extra(s.CpuTemp, s.Clock), frame, JsonSerializer.Serialize(o));
+        string ping = o.ShowGooglePing ? googlePing.Value : "";
+        string key = string.Join("|", gpu, cpu, ram, vram, fps, extra(s.GpuTemp, s.GClock), extra(s.CpuTemp, s.Clock), frame, ping, JsonSerializer.Serialize(o));
         if (prior == key) return; prior = key;
         lines.Children.Clear(); lines.Background = new SolidColorBrush(Color.FromArgb((byte)(o.Opacity * 2.55), 6, 10, 16));
         void Line(string name, string color, string value)
@@ -115,13 +137,14 @@ sealed partial class Main
             if (o.Mode == 2) Line("VRAM", "#55F098", vram.PadLeft(7));
             Line("CPU", "#55CCFF", cpu.PadLeft(7) + extra(s.CpuTemp, s.Clock)); Line("RAM", "#55CCFF", ram.PadLeft(7));
         }
+        if (o.ShowGooglePing) Line("PING", "#50E1C8", ping.PadLeft(7));
         Line("FPS", White, fps);
         lines.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); if (!overlay.IsVisible) lines.Arrange(new Rect(lines.DesiredSize));
         if (previewLines != null)
         {
             previewLines.Children.Clear();
             var brush = new VisualBrush(lines) { Stretch = Stretch.Fill };
-            double scale = Math.Min(.46, Math.Min(370 / lines.DesiredSize.Width, 210 / lines.DesiredSize.Height));
+            double scale = Math.Min(.95, Math.Min(420 / lines.DesiredSize.Width, 255 / lines.DesiredSize.Height));
             previewLines.Children.Add(new Border { Width = lines.DesiredSize.Width * scale, Height = lines.DesiredSize.Height * scale, Background = brush });
         }
         if (!followsGame) DesktopCorner();
@@ -154,19 +177,64 @@ sealed partial class Main
 }
 static class Program
 {
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int processId);
+
+    static void RequestRestore(EventWaitHandle restore)
+    {
+        using var current = Process.GetCurrentProcess();
+        foreach (var other in Process.GetProcessesByName(current.ProcessName))
+        {
+            using (other)
+            {
+                try
+                {
+                    if (other.Id != current.Id && other.SessionId == current.SessionId &&
+                        string.Equals(other.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+                        AllowSetForegroundWindow(other.Id);
+                }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+            }
+        }
+        restore.Set();
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
+        using var restore = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\FrameHANS.Restore");
         using var one = new Mutex(true, "Local\\FrameHANS.App", out bool fresh);
-        if (!fresh) { MessageBox.Show("FrameHANS sudah berjalan."); return 0; }
+        if (!fresh) { RequestRestore(restore); return 0; }
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        var win = new Main(); app.MainWindow = win;
+        var win = new Main { ShowInTaskbar = true };
+        app.MainWindow = win;
+        var listener = ThreadPool.RegisterWaitForSingleObject(restore, (_, _) =>
+            app.Dispatcher.InvokeAsync(win.RestoreDashboard), null, Timeout.Infinite, false);
         if (args.Contains("--check")) win.Loaded += async (_, _) => await win.Check();
-        return app.Run(win);
+        try { return app.Run(win); }
+        finally { listener.Unregister(null); }
     }
 }
 sealed partial class Main
 {
+    WindowState previousState = WindowState.Normal;
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        if (WindowState != WindowState.Minimized) previousState = WindowState;
+        base.OnStateChanged(e);
+    }
+
+    internal void RestoreDashboard()
+    {
+        if (closed) return;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = previousState;
+        var dialog = OwnedWindows.OfType<Window>().FirstOrDefault(w => w.IsVisible);
+        (dialog ?? this).Activate();
+    }
+
     internal async Task Check()
     {
         var output = System.IO.Path.Combine(AppContext.BaseDirectory, "check.txt");
@@ -180,7 +248,7 @@ sealed partial class Main
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
                 using (var img = File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, name + ".png"))) encoder.Save(img);
             }
-            await Task.Delay(4500); Snap("idle");
+            testing = true; await initialized.Task; await Task.Delay(350); Snap("idle");
             var anim = new System.Windows.Media.Animation.DoubleAnimation(.45, 1, TimeSpan.FromSeconds(.5)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
             fields["cpuTitle"].BeginAnimation(UIElement.OpacityProperty, anim);
             var test = new Target(Process.GetCurrentProcess().ProcessName, Environment.ProcessId);
@@ -190,8 +258,8 @@ sealed partial class Main
             var r = capture.Read();
             Snap("check");
             var s = sample;
-            File.WriteAllText(output, $"fps={r.Current} count={r.Count} peak={r.Peak} avg={r.Avg} low={r.Low} ms={r.Ms} state={r.State} cpu={s.CPU} temp={s.CpuTemp} clock={s.Clock} gtemp={s.GpuTemp} gpu={s.Graphics} load={s.GPU} vram={s.Vram} ram={s.Used} disks={string.Join(" ", s.Disks)} overlay={overlay.IsVisible} hotkey={registered}");
-            Page(1); await Task.Delay(320); Snap("session"); Page(2); await Task.Delay(320); Snap("viewer"); Page(0); Toggle(); StartStop(); WindowState = WindowState.Minimized; await Task.Delay(300); WindowState = WindowState.Normal; Width = 990; await Task.Delay(400); Snap("narrow");
+            File.WriteAllText(output, $"fps={r.Current} count={r.Count} peak={r.Peak} avg={r.Avg} low={r.Low} ms={r.Ms} state={r.State} cpu={s.CPU} temp={s.CpuTemp} power={s.Power} rpm={s.Fan} fans={s.Fans.Count} pawn={s.PawnInstalled} clock={s.Clock} gtemp={s.GpuTemp} gpu={s.Graphics} load={s.GPU} vram={s.Vram} ram={s.Used} disks={string.Join(" ", s.Disks)} overlay={overlay.IsVisible} hotkey={registered}");
+            Page(1); await Task.Delay(320); Snap("viewer"); Page(0); Toggle(); StartStop(); WindowState = WindowState.Minimized; await Task.Delay(300); WindowState = WindowState.Normal; Width = 990; await Task.Delay(400); Snap("narrow");
         }
         catch (Exception e) { File.WriteAllText(output, e.ToString()); }
         finally { Close(); }

@@ -10,8 +10,22 @@ using Microsoft.Win32;
 namespace FrameHANS;
 
 record Disk(string Name, double Used, double Total, double? Active, double? Read, double? Write);
+record FanChannel(string Id, string Name, double? Rpm);
 sealed class Sample
 {
+    public readonly List<FanChannel> Fans = new();
+    public string SensorError = "";
+    public string TempSource = "";
+    public string FanSource = "";
+    public bool PawnInstalled;
+    public void SelectFan(string? id)
+    {
+        var match = string.IsNullOrEmpty(id)
+            ? Fans.FirstOrDefault(f => f.Name.Replace(" ", "").Replace("_", "").ToUpperInvariant() is "CPUFAN" or "CPUFAN1" or "CPU")
+            : Fans.FirstOrDefault(f => f.Id == id);
+        Fan = match?.Rpm;
+        FanSource = match?.Name ?? "";
+    }
     public string Processor = "CPU", Graphics = "GPU";
     public double? CPU, GPU, CpuTemp, GpuTemp, Clock, GClock, Power, GPower, Fan, Busy, Vram, Cache;
     public double Used, Total;
@@ -20,7 +34,28 @@ sealed class Sample
 
 sealed class HardwareReader : IDisposable
 {
-    readonly Computer sensors = new() { IsCpuEnabled = true, IsGpuEnabled = true };
+    readonly Computer sensors = new() { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = true };
+    string openError = "";
+    static void Board(IHardware board, Sample x)
+    {
+        try
+        {
+            board.Update();
+            foreach (var sensor in board.Sensors)
+            {
+                if (sensor.SensorType == SensorType.Fan)
+                    x.Fans.Add(new(sensor.Identifier.ToString(), sensor.Name, sensor.Value is >= 0 and < 50000 ? sensor.Value : null));
+                if (sensor.SensorType == SensorType.Temperature && sensor.Value is > 0 and < 150 &&
+                    sensor.Name.Trim().ToUpperInvariant() is "CPU" or "CPU SOCKET" or "CPU PACKAGE" && x.CpuTemp == null)
+                {
+                    x.CpuTemp = sensor.Value;
+                    x.TempSource = "Motherboard · " + sensor.Name;
+                }
+            }
+        }
+        catch (Exception ex) { x.SensorError = board.HardwareType + " · " + ex.GetType().Name; }
+        foreach (var child in board.SubHardware) Board(child, x);
+    }
     readonly Dictionary<string, CounterSample> previous = new();
     readonly Dictionary<string, PerformanceCounterCategory> cats = new();
     readonly string cpu = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", "CPU")?.ToString()?.Trim() ?? "CPU";
@@ -83,19 +118,27 @@ sealed class HardwareReader : IDisposable
         if (!initialized)
         {
             initialized = true;
-            try { sensors.Open(); ready = true; } catch (Exception) { }
+            try { sensors.Open(); ready = true; }
+            catch (Exception ex) { openError = "Sensor · " + ex.GetType().Name; }
         }
+        x.SensorError = openError;
+        x.PawnInstalled = LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled;
         if (ready) foreach (var hw in sensors.Hardware)
         {
             try
             {
+                if (hw.HardwareType == HardwareType.Motherboard) { Board(hw, x); continue; }
                 hw.Update();
                 double? Sensor(SensorType type, string name = "") => hw.Sensors.Where(s => s.SensorType == type && s.Name.Contains(name, StringComparison.OrdinalIgnoreCase) && s.Value.HasValue && (type == SensorType.Load || s.Value.Value > 0)).Select(s => (double?)s.Value).Max();
                 if (hw.HardwareType == HardwareType.Cpu)
                 {
-                    x.CpuTemp = Sensor(SensorType.Temperature, "Tctl") ?? Sensor(SensorType.Temperature);
+                    var temp = hw.Sensors.Where(s => s.SensorType == SensorType.Temperature && s.Value is > 0 and < 150)
+                        .OrderBy(s => s.Name.Contains("Tctl/Tdie") ? 0 : s.Name.Contains("Tdie") ? 1 :
+                            s.Name.Contains("Tctl") ? 2 : s.Name.Contains("Package") ? 3 : 4)
+                        .FirstOrDefault(s => s.Name.Contains("Tctl") || s.Name.Contains("Tdie") || s.Name.Contains("Package"));
+                    if (temp != null) { x.CpuTemp = temp.Value; x.TempSource = temp.Name; }
                     x.Power = Sensor(SensorType.Power, "Package"); x.Clock = Sensor(SensorType.Clock, "Core");
-                    x.Fan = Sensor(SensorType.Fan); x.CPU ??= Sensor(SensorType.Load, "Total");
+                    x.CPU ??= Sensor(SensorType.Load, "Total");
                 }
                 if (hw.HardwareType.ToString().StartsWith("Gpu"))
                 {
@@ -104,8 +147,9 @@ sealed class HardwareReader : IDisposable
                     x.GPU ??= Sensor(SensorType.Load, "3D");
                 }
             }
-            catch (Exception) { }
+            catch (Exception ex) { x.SensorError = hw.HardwareType + " · " + ex.GetType().Name; }
         }
+        x.SelectFan(null);
         x.Clock ??= First(Values("Processor Information", "Processor Frequency", true), "_Total");
         return x;
     }

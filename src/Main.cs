@@ -17,9 +17,12 @@ using System.Text;
 
 namespace FrameHANS;
 
-record Target(string Name, int Id) { public override string ToString() => Name + "  ·  " + Id; }
+record Target(string Name, int Id) { public override string ToString() => Name; }
 sealed class Options
 {
+    public string? FanId { get; set; }
+    public bool ShowGooglePing { get; set; }
+    public string PingTarget { get; set; } = "";
     public int Mode { get; set; } = 1;
     public int Corner { get; set; }
     public double Size { get; set; } = 26;
@@ -104,17 +107,72 @@ sealed partial class Main : Window
         }
         else if (g.Tag is Polygon empty) empty.Points = null;
     }
-    readonly Polyline fpsGraph = new(), gpuGraph = new(), timeGraph = new();
-    readonly StackPanel disks = new(), pc = new(), session = new(), settings = new();
+    readonly Polyline fpsGraph = new(), gpuGraph = new();
+    readonly StackPanel disks = new(), pc = new(), settings = new();
     readonly ComboBox targets = new() { Width = 260, Height = 34, FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center, IsEditable = true, IsReadOnly = true };
-    readonly TextBlock status = Label("Pilih proses game lalu tekan Mulai.", 14, Muted);
+    readonly TextBlock status = Label("Pilih aplikasi lalu tekan Mulai.", 14, Muted);
     readonly Button start;
+    readonly Button sensorInfo;
+    void ShowSensors()
+    {
+        var snapshot = sample;
+        var popup = new Window { Title = "Sensor CPU", Width = 510, SizeToContent = SizeToContent.Height,
+            Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Paint(Base),
+            ResizeMode = ResizeMode.NoResize, Icon = Icon };
+        var content = Space(new StackPanel(), 24, 22, 24, 22);
+        popup.Content = content;
+        void Note(string text)
+        {
+            var t = Label(text, 14, Muted);
+            t.TextWrapping = TextWrapping.Wrap;
+            content.Children.Add(Space(t, 0, 6, 0, 6));
+        }
+        content.Children.Add(Label("Sensor CPU", 21, White, true));
+        Note(snapshot.Processor);
+        Note("Suhu   " + F(snapshot.CpuTemp, " °C", "0.0") + "    " + snapshot.TempSource +
+             "\nDaya paket CPU   " + F(snapshot.Power, " W", "0.0") +
+             "\nKipas CPU   " + F(snapshot.Fan, " RPM") + "    " + snapshot.FanSource);
+        if (!snapshot.PawnInstalled)
+            Note("PawnIO belum terpasang. Pembacaan sensor Ryzen memerlukan driver ini. Setelah pemasangan, tutup lalu buka kembali FrameHANS.");
+        else if (snapshot.CpuTemp == null || snapshot.Power == null)
+            Note("PawnIO terdeteksi. Sensor Ryzen dan motherboard dapat memerlukan izin Administrator. Tutup aplikasi lalu buka dengan Jalankan sebagai administrator jika data ini dibutuhkan.");
+        if (snapshot.SensorError.Length > 0) Note(snapshot.SensorError);
+        content.Children.Add(Rule());
+        content.Children.Add(Label("Sumber kipas CPU", 16, White, true));
+        var choices = new ComboBox();
+        StylePicker(choices);
+        choices.Items.Add("Otomatis · hanya sensor berlabel CPU");
+        choices.SelectedIndex = 0;
+        foreach (var fan in snapshot.Fans)
+        {
+            choices.Items.Add(fan.Name + "    " + F(fan.Rpm, " RPM"));
+            if (options.FanId == fan.Id) choices.SelectedIndex = choices.Items.Count - 1;
+        }
+        if (snapshot.Fans.Count == 0)
+            Note("Motherboard belum melaporkan kanal kipas. Periksa CPU_FAN di menu H/W Monitor UEFI.");
+        else
+        {
+            Note("Cocokkan kanal dengan CPU_FAN di UEFI. Pilihan ini hanya mengubah angka yang ditampilkan. Kecepatan kipas tidak berubah.");
+            content.Children.Add(choices);
+        }
+        var actions = Row(Btn("Tutup", popup.Close));
+        if (snapshot.Fans.Count > 0) actions.Children.Add(Btn("Simpan", () =>
+        {
+            options.FanId = choices.SelectedIndex > 0 ? snapshot.Fans[choices.SelectedIndex - 1].Id : null;
+            Save(); popup.Close();
+        }, true));
+        actions.HorizontalAlignment = HorizontalAlignment.Right;
+        content.Children.Add(Space(actions, 0, 14));
+        popup.ShowDialog();
+    }
     readonly HardwareReader reader = new();
     readonly Capture capture = new();
     readonly List<double> gpuHistory = new();
     Sample sample = new();
     Reading reading;
     bool polling, closed;
+    bool pingPending;
+    PingReading googlePing = new("—", "Mengukur…");
     readonly string config = System.IO.Path.Combine(AppContext.BaseDirectory, "settings.json");
     Options options = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -129,18 +187,18 @@ sealed partial class Main : Window
         try { options = JsonSerializer.Deserialize<Options>(File.ReadAllText(config)) ?? new(); } catch { }
         reading = capture.Read();
         var body = Space(new StackPanel(), 26, 0, 26, 18);
-        overlayButton = Btn("F8    Tampilkan overlay", Toggle);
+        overlayButton = Btn("◉  Overlay", Toggle);
         BuildWindow(body);
         start = Btn("Mulai", StartStop, true); start.Width = 94; start.Height = 40;
         StylePicker(targets); targets.Width = 250;
         refresh = Btn("Muat ulang", Refresh); refresh.Height = 40;
         var pick = Row(targets, Space(refresh, 9, 0, 5), start);
-        welcome.Children.Add(Label("Pantau FPS game", 31, White, true));
-        welcome.Children.Add(Space(Label("Pilih game yang sedang berjalan untuk mulai merekam.", 15, "#C1CAD6"), 0, 5, 0, 22));
+        welcome.Children.Add(Label("Pantau FPS aplikasi", 31, White, true));
+        welcome.Children.Add(Space(Label("FPS mengikuti aplikasi aktif yang memenuhi layar.", 15, "#C1CAD6"), 0, 5, 0, 22));
         live.Children.Add(Columns(Stat("fps", "FPS sekarang", Lime, 37), Stat("avg", "Rata-rata"), Stat("peak", "Puncak"), Stat("low", "1% low")));
         live.Margin = new(0, 0, 0, 14);
         var controls = Stack(welcome, live, pick, Space(status, 0, 10)); controls.VerticalAlignment = VerticalAlignment.Center;
-        status.Text = "Game belum muncul? Klik Muat ulang."; status.FontSize = 13;
+        status.Text = "Pemilihan manual juga tersedia untuk mode jendela."; status.FontSize = 13;
         var hero = new Grid { Height = 211, ClipToBounds = true };
         landscape.Children.Add(new System.Windows.Controls.Image { Source = Scenery(), Stretch = Stretch.Fill });
         landscape.HorizontalAlignment = HorizontalAlignment.Right; landscape.SizeChanged += (_, _) => landscape.Clip = new RectangleGeometry(new Rect(0, 0, landscape.ActualWidth, landscape.ActualHeight), 13, 13);
@@ -151,7 +209,7 @@ sealed partial class Main : Window
         live.IsVisibleChanged += (_, _) => chart.Visibility = live.Visibility;
         controls.HorizontalAlignment = HorizontalAlignment.Left; controls.Width = 505; hero.Children.Add(Space(controls, 26));
         body.Children.Add(PanelBox(hero, 0));
-        body.Children.Add(Space(pc, 0, 16)); body.Children.Add(Space(session, 0, 16)); body.Children.Add(Space(settings, 0, 16));
+        body.Children.Add(Space(pc, 0, 16)); body.Children.Add(Space(settings, 0, 16));
         Border Meter(string title, string id, Polyline plot, string color, params UIElement[] detail)
         {
             var heading = Stack(Label(title, 17, color, true), Space(Value(id + "Title", 13, Muted), 0, 4));
@@ -163,20 +221,42 @@ sealed partial class Main : Window
         var gpu = Meter("GPU", "gpu", gpuGraph, Lilac, Stat("vram", "VRAM", White, 16), Stat("gclock", "Frekuensi", White, 16), Stat("gtemp", "Suhu", White, 16));
         var ram = Meter("RAM", "ram", ramGraph, "#77B5FF", Stat("used", "Terpakai", White, 16), Stat("free", "Tersedia", White, 16), Stat("cache", "Cache", White, 16));
         pc.Children.Add(Columns(Space(cpu, 0, 0, 10), Space(gpu, 5, 0, 5), Space(ram, 10)));
+        var targetInput = new TextBox { Text = options.PingTarget, Width = 220, Padding = new(9, 7, 9, 7), Background = Paint(Base), Foreground = Paint(White), CaretBrush = Paint(White), BorderBrush = Paint(Edge) };
+        targetInput.ToolTip = "Masukkan IP atau hostname, misalnya 8.8.8.8";
+        System.Windows.Automation.AutomationProperties.SetName(targetInput, "IP atau hostname tujuan");
+        var testPing = Btn("Uji ping", async () =>
+        {
+            if (pingPending) return;
+            string address = targetInput.Text.Trim();
+            if (Uri.CheckHostName(address) == UriHostNameType.Unknown && !System.Net.IPAddress.TryParse(address, out _))
+            {
+                Set("googlePingStatus", "Masukkan IP atau hostname yang valid.");
+                return;
+            }
+            options.PingTarget = address;
+            Save();
+            targetInput.IsEnabled = false;
+            try { await UpdateGooglePing(); }
+            finally { targetInput.IsEnabled = true; }
+        });
+        var pingTitle = Row(Label("Ping", 16, White, true), Space(targetInput, 16), testPing);
+        var pingStatus = Row(Value("googlePingStatus", 13, Muted), Space(Value("googlePing", 19, Mint), 16));
+        Set("googlePingStatus", "IP atau hostname tujuan");
+        pc.Children.Add(Space(PanelBox(Ends(pingTitle, pingStatus), 12), 0, 16));
         pc.Children.Add(Space(PanelBox(Stack(Ends(Label("Penyimpanan", 18, White, true), Label("Aktivitas seluruh PC", 13, Muted)), Rule(), disks), 18), 0, 16));
-        pc.Children.Add(Space(Ends(Row(Label("Daya CPU    ", 13, Muted), Value("power", 13), Label("        Kipas CPU    ", 13, Muted), Value("fan", 13), Label("        Daya GPU    ", 13, Muted), Value("gpower", 13)), Label("—   Sensor belum tersedia", 13, Muted)), 4, 14, 4));
-        session.Children.Add(PanelBox(Stack(Ends(Label("Ringkasan sesi", 21, White, true), Btn("Ekspor CSV", Export)), Rule(), Columns(Stat("duration", "Durasi"), Stat("count", "Frame"), Stat("min", "FPS minimum"), Stat("ms", "Frame terakhir")), Rule(), Value("timeTitle", 15, Lime), Chart(timeGraph, Lime, 155), Label("Sampel terakhir tiap detik. Lonjakan tinggi menunjukkan jeda antar-frame yang lebih lama.", 14, Muted)), 24));
+        sensorInfo = Btn("Sensor CPU", ShowSensors); sensorInfo.Padding = new(10, 5, 10, 5);
+        pc.Children.Add(Space(Ends(Row(Label("Daya CPU    ", 13, Muted), Value("power", 13), Label("        Kipas CPU    ", 13, Muted), Value("fan", 13), Label("        Daya GPU    ", 13, Muted), Value("gpower", 13)), sensorInfo), 4, 10, 4));
         SetupViewer(); Page(0); live.Visibility = Visibility.Collapsed;
-        Loaded += (_, _) => { Register(); Refresh(); UpdateHardware(); timer.Start(); };
+        Loaded += async (_, _) => await InitializeDashboard();
         timer.Tick += (_, _) => Tick();
-        Closed += (_, _) => { closed = true; timer.Stop(); overlay.Close(); capture.Dispose(); if (!polling) reader.Dispose(); Save(); };
+        Closed += (_, _) => { closed = true; timer.Stop(); overlay.Close(); recordedProcess?.Dispose(); capture.Dispose(); if (!polling) reader.Dispose(); Save(); };
     }
     void Page(int n)
     {
-        for (int i = 0; i < tabs.Length; i++) { tabs[i].Background = i == n ? Paint("#27352C") : Brushes.Transparent; tabs[i].Foreground = Paint(i == n ? Lime : Muted); }
+        for (int i = 0; i < tabs.Count; i++) { tabs[i].Background = i == n ? Paint("#27352C") : Brushes.Transparent; tabs[i].Foreground = Paint(i == n ? Lime : Muted); }
         pc.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
-        session.Visibility = n == 1 ? Visibility.Visible : Visibility.Collapsed;
-        settings.Visibility = n == 2 ? Visibility.Visible : Visibility.Collapsed;
+
+        settings.Visibility = n == 1 ? Visibility.Visible : Visibility.Collapsed;
     }
     void Refresh()
     {
@@ -188,46 +268,81 @@ sealed partial class Main : Window
             using (p) try { if (p.Id != Environment.ProcessId && p.MainWindowHandle != IntPtr.Zero) list.Add(new(p.ProcessName, p.Id)); } catch { }
         }
         targets.ItemsSource = list.OrderBy(t => t.Name).ToList(); targets.SelectedItem = list.Find(t => t.Id == id);
-        if (targets.SelectedItem == null) targets.Text = "Pilih proses game";
+        if (targets.SelectedItem == null) targets.Text = "Pilih aplikasi";
     }
+    Process? recordedProcess;
     void StartStop()
     {
-        if (capture.Active) { Stop(); return; }
-        if (targets.SelectedItem is not Target t) { status.Text = "Pilih proses game dari daftar."; return; }
+        automaticCapture = false;
+        if (capture.Active) { suppressedPid = capture.TargetPid; if (overlay.IsVisible) SetOverlayVisible(false); Stop(); return; }
+        if (targets.SelectedItem is not Target t) { status.Text = "Pilih aplikasi dari daftar."; return; }
+        StartTarget(t);
+    }
+    void StartTarget(Target t)
+    {
         try
         {
-            using var p = Process.GetProcessById(t.Id); if (p.ProcessName != t.Name) throw new ArgumentException();
-            capture.Start(t.Id); start.Content = "Stop"; targets.IsEnabled = false; status.Text = "Menunggu frame…";
+            recordedProcess = Process.GetProcessById(t.Id);
+            if (recordedProcess.ProcessName != t.Name) throw new ArgumentException();
+            string name = t.Name.ToLowerInvariant();
+            string? browser = name is "chrome" or "msedge" or "firefox" or "brave" or "opera" or "vivaldi" ? name : null;
+            capture.Start(t.Id, browser);
+            start.Content = "Stop"; targets.IsEnabled = false; status.Text = "Menunggu frame…";
         }
-        catch (Exception e) { status.Text = "Gagal memulai. Muat ulang daftar. " + e.Message; }
+        catch (Exception e) { recordedProcess?.Dispose(); recordedProcess = null; status.Text = "Gagal memulai. Muat ulang daftar. " + e.Message; }
     }
-    void Stop() { capture.Stop(); targets.IsEnabled = true; start.Content = "Mulai"; status.Text = capture.Read().State; }
+    void Stop() { recordedProcess?.Dispose(); recordedProcess = null; capture.Stop(); targets.IsEnabled = true; start.Content = "Mulai"; status.Text = capture.Read().State; }
+    bool TargetExited()
+    {
+        try { return recordedProcess?.HasExited == true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
     int ticks;
     void Tick()
     {
-        if (capture.Exited) Stop();
+        if (capture.Exited || TargetExited()) { suppressedPid = 0; Stop(); }
         reading = capture.Read(); var r = reading;
         bool show = capture.Active || r.Count > 0;
         welcome.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         live.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         landscape.Visibility = welcome.Visibility;
         if (refresh != null) { refresh.IsEnabled = !capture.Active; refresh.Opacity = capture.Active ? .45 : 1; }
-        if (capture.Active) status.Text = r.State + "   ·   " + TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss");
+        if (capture.Active) status.Text = ((targets.SelectedItem as Target)?.Name ?? "Aplikasi") + "   ·   " + r.State + "   ·   " + TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss");
         Set("fps", r.Current > 0 ? F(r.Current) : "—"); Set("avg", r.Count > 0 ? F(r.Avg, "", "0.0") : "—"); Set("peak", r.Peak > 0 ? F(r.Peak) : "—"); Set("low", r.Count >= 100 ? F(r.Low, "", "0.0") : "—");
-        Set("duration", TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss")); Set("count", F(r.Count)); Set("min", r.Peak > 0 ? F(r.Min) : "—"); Set("ms", r.Ms > 0 ? F(r.Ms, " ms", "0.0") : "—");
-        double top = Math.Max(60, Math.Ceiling(r.Peak / 30) * 30), limit = Math.Max(20, Math.Ceiling(r.Times.DefaultIfEmpty().Max() / 10) * 10);
-        Set("fpsScale", $"FPS   ·   hingga 60 detik terakhir   ·   0–{top}"); Set("timeTitle", $"Waktu antar-frame    ·    0–{limit} ms");
-        Plot(fpsGraph, r.History, top); Plot(timeGraph, r.Times, limit);
-        if (++ticks % 4 == 0) UpdateHardware();
+        double top = Math.Max(60, Math.Ceiling(r.Peak / 30) * 30);
+        Set("fpsScale", $"FPS   ·   hingga 60 detik terakhir   ·   0–{top}");
+        Plot(fpsGraph, r.History, top);
+        if (++ticks % 4 == 0) { _ = UpdateHardware(); DetectGame(); }
+
         if (overlay.IsVisible || settings.IsVisible) RenderOverlay();
         UpdatePlacement();
     }
-    async void UpdateHardware()
+    async Task UpdateGooglePing()
+    {
+        if (pingPending || closed) return;
+        pingPending = true;
+        try
+        {
+            googlePing = new("—", "Mengukur…"); Set("googlePing", googlePing.Value); Set("googlePingStatus", googlePing.Status);
+            googlePing = await GooglePing.MeasureAsync(options.PingTarget);
+            if (closed) return;
+            Set("googlePing", googlePing.Value);
+            Set("googlePingStatus", googlePing.Status);
+        }
+        finally { pingPending = false; }
+    }
+    async Task UpdateHardware()
     {
         if (polling || closed) return; polling = true;
         try
         {
             sample = await Task.Run(reader.Poll); if (closed) return; var s = sample;
+            s.SelectFan(options.FanId);
+            fields["temp"].ToolTip = s.TempSource.Length > 0 ? s.TempSource : "Buka Sensor CPU untuk memeriksa sumber data.";
+            fields["fan"].ToolTip = s.FanSource.Length > 0 ? s.FanSource : "Pilih sensor kipas motherboard di Sensor CPU.";
+            sensorInfo.Content = !s.PawnInstalled && (s.CpuTemp == null || s.Power == null)
+                ? "Sensor CPU  ·  PawnIO belum terpasang"
+                : s.Fan == null && s.Fans.Count > 0 ? "Sensor CPU  ·  Pilih kipas" : "Sensor CPU";
             Set("cpuTitle", s.Processor.Replace(" 6-Core Processor", "").Trim()); Gauge("cpu", s.CPU, "%"); Gauge("temp", s.CpuTemp, "°C"); Gauge("busy", s.Busy, "%");
             Set("clock", F(s.Clock, " MHz")); Set("power", F(s.Power, " W")); Set("fan", F(s.Fan, " RPM"));
             Set("gpuTitle", s.Graphics.Replace("(R)", "").Replace("(TM)", "").Replace(" Graphics", "")); Set("gpu", F(s.GPU, "%")); Set("gtemp", F(s.GpuTemp, "°C"));
@@ -252,13 +367,5 @@ sealed partial class Main : Window
         }
         catch (Exception e) { status.Text = "Sensor gagal dibaca. " + e.Message; }
         finally { polling = false; if (closed) reader.Dispose(); }
-    }
-    void Export()
-    {
-        var r = reading; if (r.Count == 0) { status.Text = "Belum ada frame untuk diekspor."; return; }
-        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "CSV|*.csv", FileName = "FrameHANS-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv" };
-        if (dlg.ShowDialog() != true) return;
-        try { File.WriteAllText(dlg.FileName, "seconds,frames,avg_fps,peak_fps,min_fps,low_1pct\n" + FormattableString.Invariant($"{r.Seconds:F2},{r.Count},{r.Avg:F2},{r.Peak},{r.Min},{(r.Count >= 100 ? r.Low.ToString("F2", CultureInfo.InvariantCulture) : "")}\n")); status.Text = "Ringkasan disimpan."; }
-        catch (Exception e) { status.Text = e.Message; }
     }
 }
