@@ -271,12 +271,27 @@ sealed partial class Main : Window
         if (targets.SelectedItem == null) targets.Text = "Pilih aplikasi";
     }
     Process? recordedProcess;
+    Target? recordedTarget;
     void StartStop()
     {
-        automaticCapture = false;
-        if (capture.Active) { suppressedPid = capture.TargetPid; if (overlay.IsVisible) SetOverlayVisible(false); Stop(); return; }
-        if (targets.SelectedItem is not Target t) { status.Text = "Pilih aplikasi dari daftar."; return; }
-        StartTarget(t);
+        if (capture.Active)
+        {
+            suppressedPid = capture.TargetPid;
+            Stop();
+            return;
+        }
+        suppressedPid = 0;
+        candidatePid = 0;
+        if (targets.SelectedItem is Target target)
+        {
+            StartTarget(target);
+            manualCapture = capture.Active;
+            SyncOverlay(FullscreenPlacement.ForegroundCandidate());
+        }
+        else
+        {
+            status.Text = "Deteksi otomatis siap. Buka aplikasi layar penuh atau maksimalkan jendelanya.";
+        }
     }
     void StartTarget(Target t)
     {
@@ -287,11 +302,23 @@ sealed partial class Main : Window
             string name = t.Name.ToLowerInvariant();
             string? browser = name is "chrome" or "msedge" or "firefox" or "brave" or "opera" or "vivaldi" ? name : null;
             capture.Start(t.Id, browser);
+            recordedTarget = t;
             start.Content = "Stop"; targets.IsEnabled = false; status.Text = "Menunggu frame…";
         }
         catch (Exception e) { recordedProcess?.Dispose(); recordedProcess = null; status.Text = "Gagal memulai. Muat ulang daftar. " + e.Message; }
     }
-    void Stop() { recordedProcess?.Dispose(); recordedProcess = null; capture.Stop(); targets.IsEnabled = true; start.Content = "Mulai"; status.Text = capture.Read().State; }
+    void Stop()
+    {
+        SetOverlayVisible(false);
+        manualCapture = false;
+        recordedProcess?.Dispose();
+        recordedProcess = null;
+        recordedTarget = null;
+        capture.Stop();
+        targets.IsEnabled = true;
+        start.Content = "Mulai";
+        status.Text = capture.Read().State;
+    }
     bool TargetExited()
     {
         try { return recordedProcess?.HasExited == true; }
@@ -300,20 +327,28 @@ sealed partial class Main : Window
     int ticks;
     void Tick()
     {
-        if (capture.Exited || TargetExited()) { suppressedPid = 0; Stop(); }
+        bool targetExited = TargetExited();
+        if (targetExited || capture.Exited)
+        {
+            suppressedPid = targetExited ? 0 : capture.TargetPid;
+            Stop();
+        }
+        int foregroundPid = FullscreenPlacement.ForegroundCandidate();
+        DetectApplication(foregroundPid);
         reading = capture.Read(); var r = reading;
         bool show = capture.Active || r.Count > 0;
         welcome.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         live.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         landscape.Visibility = welcome.Visibility;
         if (refresh != null) { refresh.IsEnabled = !capture.Active; refresh.Opacity = capture.Active ? .45 : 1; }
-        if (capture.Active) status.Text = ((targets.SelectedItem as Target)?.Name ?? "Aplikasi") + "   ·   " + r.State + "   ·   " + TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss");
+        if (capture.Active) status.Text = (recordedTarget?.Name ?? "Aplikasi") + "   ·   " + r.State + "   ·   " + TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss");
         Set("fps", r.Current > 0 ? F(r.Current) : "—"); Set("avg", r.Count > 0 ? F(r.Avg, "", "0.0") : "—"); Set("peak", r.Peak > 0 ? F(r.Peak) : "—"); Set("low", r.Count >= 100 ? F(r.Low, "", "0.0") : "—");
         double top = Math.Max(60, Math.Ceiling(r.Peak / 30) * 30);
         Set("fpsScale", $"FPS   ·   hingga 60 detik terakhir   ·   0–{top}");
         Plot(fpsGraph, r.History, top);
-        if (++ticks % 4 == 0) { _ = UpdateHardware(); DetectGame(); }
+        if (++ticks % 4 == 0) _ = UpdateHardware();
 
+        SyncOverlay(foregroundPid);
         if (overlay.IsVisible || settings.IsVisible) RenderOverlay();
         UpdatePlacement();
     }

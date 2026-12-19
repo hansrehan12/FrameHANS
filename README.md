@@ -18,11 +18,11 @@ Jika baru mengunduh kode dari GitHub, ikuti [langkah build](#build-dari-source) 
 
 1. Buka `app/FrameHANS.exe`. Biarkan file pendamping di folder yang sama. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
 2. Jalankan game dan masuk ke area bermain. Pilihan Fullscreen bisa tetap digunakan jika Windows mendukung komposisi overlay pada game itu.
-3. Saat aplikasi aktif memenuhi layar, FrameHANS mencoba memulai rekaman otomatis setelah dua pemeriksaan berturut-turut. Untuk memilih manual, klik **Muat ulang**, pilih nama aplikasi, lalu klik **Mulai**. Tombol **Stop** menahan perekaman otomatis untuk proses tersebut.
-4. Tekan **F8** untuk menampilkan atau menyembunyikan overlay. Di **FPS Viewer**, pilih FPS saja, Ringkas atau Detail. Atur posisi, ukuran dan kepekatan latar.
-5. Klik **Stop** untuk menghentikan pemantauan proses saat ini.
+3. Deteksi otomatis siap saat FrameHANS dibuka. Begitu aplikasi aktif memenuhi layar atau dimaksimalkan, FrameHANS mulai memantau FPS. Untuk memilih manual, klik **Muat ulang**, pilih nama aplikasi, lalu klik **Mulai**. Klik **Mulai** dengan pilihan kosong untuk melanjutkan deteksi otomatis setelah menekan Stop.
+4. Tekan **F8** atau klik tombol **Overlay** di kanan atas untuk mengubah status overlay. Saat overlay mati, pemantauan FPS tetap berjalan dan overlay tetap tersembunyi saat berganti target. Di **FPS Viewer**, atur isi, posisi, ukuran, dan kepekatan latar.
+5. Klik **Stop** untuk menghentikan pemantauan proses saat ini. Deteksi otomatis bisa mulai lagi saat aplikasi lain yang memenuhi layar aktif.
 
-Jika tombol F8 dipakai aplikasi lain, gunakan tombol overlay di kanan atas. Saat game yang direkam aktif dan memenuhi layar, overlay mengikuti monitor game. Saat berpindah aplikasi, overlay dapat terlihat di desktop. Sembunyikan sebelum membagikan layar.
+Dalam deteksi otomatis, overlay mengikuti aplikasi aktif yang memenuhi layar. Saat kembali ke dashboard atau desktop, overlay otomatis tersembunyi sampai target yang memenuhi layar aktif.
 
 Tombol **−** meminimalkan FrameHANS ke taskbar. Tombol **×** menghentikan pemantauan dan menutup aplikasi.
 

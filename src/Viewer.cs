@@ -31,6 +31,7 @@ sealed partial class Main
     readonly FullscreenPlacement placement = new();
     readonly TextBlock displayInfo = Label("Mode layar terdeteksi saat merekam.", 13, Muted);
     bool followsGame;
+    bool overlayEnabled = true;
     readonly StackPanel lines = new();
     [DllImport("user32")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
     [DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetLong(IntPtr hwnd, int index);
@@ -84,24 +85,28 @@ sealed partial class Main
     }
     void Toggle()
     {
-        if (automaticCapture) autoOverlay = !overlay.IsVisible;
-        SetOverlayVisible(!overlay.IsVisible);
+        overlayEnabled = !overlayEnabled;
+        SyncOverlay(FullscreenPlacement.ForegroundCandidate());
+        UpdateOverlayButton();
     }
+
+    void SyncOverlay(int foregroundPid) =>
+        SetOverlayVisible(overlayEnabled && capture.Active &&
+            (manualCapture || foregroundPid == capture.TargetPid));
 
     void SetOverlayVisible(bool visible)
     {
         if (overlay.IsVisible == visible) return;
         if (visible) { RenderOverlay(); overlay.Show(); UpdatePlacement(); }
         else { overlay.Hide(); placement.Reset(); followsGame = false; prior = ""; }
-        UpdateOverlayButton();
     }
 
     void UpdateOverlayButton()
     {
         var shortcut = new Border { CornerRadius = new(4), BorderBrush = Paint(Edge), BorderThickness = new(1),
             Padding = new(6, 2, 6, 2), Child = Label("F8", 11, Muted, true) };
-        string action = overlay.IsVisible ? "Sembunyikan overlay" : "Tampilkan overlay";
-        overlayButton.Content = Row(Label(overlay.IsVisible ? "⊙  Overlay" : "◉  Overlay", 14, overlay.IsVisible ? Lime : White),
+        string action = overlayEnabled ? "Matikan overlay" : "Aktifkan overlay";
+        overlayButton.Content = Row(Label(overlayEnabled ? "Overlay aktif" : "Overlay mati", 14, overlayEnabled ? Lime : White),
             Space(shortcut, 10));
         overlayButton.ToolTip = registered ? action + " (F8)" : action + " · F8 tidak tersedia";
         System.Windows.Automation.AutomationProperties.SetName(overlayButton, action);
@@ -253,7 +258,7 @@ sealed partial class Main
             fields["cpuTitle"].BeginAnimation(UIElement.OpacityProperty, anim);
             var test = new Target(Process.GetCurrentProcess().ProcessName, Environment.ProcessId);
             targets.ItemsSource = new[] { test }; targets.SelectedItem = test;
-            StartStop(); Toggle();
+            StartStop();
             await Task.Delay(8500);
             var r = capture.Read();
             Snap("check");

@@ -18,7 +18,7 @@ sealed partial class Main
     readonly ScaleTransform progress = new(0, 1);
     readonly TaskCompletionSource initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
     int candidatePid, suppressedPid;
-    bool testing, automaticCapture, autoOverlay = true;
+    bool testing, manualCapture;
 
     void PrepareStartup(DockPanel root)
     {
@@ -85,37 +85,21 @@ sealed partial class Main
         initialized.TrySetResult();
     }
 
-    void DetectGame()
+    void DetectApplication(int pid)
     {
-        if (testing || targets.IsDropDownOpen) return;
-        int pid = FullscreenPlacement.ForegroundCandidate();
-        if (automaticCapture)
-            SetOverlayVisible(autoOverlay && capture.Active && pid == capture.TargetPid);
-
-        if (capture.Active && !automaticCapture) return;
-        if (pid == 0 || pid == suppressedPid || pid == capture.TargetPid || pid != candidatePid)
-        {
-            candidatePid = pid;
-            return;
-        }
-
-        candidatePid = 0;
+        bool stable = pid != 0 && pid == candidatePid;
+        candidatePid = pid;
+        if (!stable || testing || targets.IsDropDownOpen || manualCapture ||
+            pid == suppressedPid || pid == capture.TargetPid) return;
         try
         {
             using var application = Process.GetProcessById(pid);
             if (application.ProcessName is "explorer" or "ShellExperienceHost" or "SearchHost") return;
             var target = new Target(application.ProcessName, application.Id);
+            suppressedPid = 0;
             if (capture.Active) Stop();
-            Refresh();
-            if (targets.ItemsSource is System.Collections.Generic.List<Target> list)
-            {
-                if (!list.Contains(target)) { list.Add(target); targets.Items.Refresh(); }
-                targets.SelectedItem = target;
-            }
-            automaticCapture = true;
             StartTarget(target);
             if (!capture.Active) suppressedPid = pid;
-            SetOverlayVisible(autoOverlay && capture.Active);
         }
         catch (ArgumentException) { }
         catch (InvalidOperationException) { }
