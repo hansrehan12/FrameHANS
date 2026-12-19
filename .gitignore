@@ -1,0 +1,10 @@
+*
+!.gitignore
+!src/
+!src/*.cs
+!src/*.csproj
+!src/packages.lock.json
+!README.md
+!build.ps1
+!tools/
+!tools/PresentMon-*.txt
