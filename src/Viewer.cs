@@ -52,15 +52,29 @@ sealed partial class Main
     void Save() { try { File.WriteAllText(config, JsonSerializer.Serialize(options)); } catch { status.Text = "Pengaturan tidak dapat disimpan."; } }
     void SetupViewer()
     {
-        settings.Children.Add(Section(Label("FPS Viewer     ·     Overlay transparan di atas jendela game", 19, Gold, true)));
+
         var mode = new ComboBox { ItemsSource = new[] { "FPS saja", "Ringkas", "Detail" }, SelectedIndex = Math.Clamp(options.Mode, 0, 2), Height = 32, Margin = new(0, 6, 20, 0) };
         var corner = new ComboBox { ItemsSource = new[] { "Kiri atas", "Kanan atas", "Kiri bawah", "Kanan bawah" }, SelectedIndex = Math.Clamp(options.Corner, 0, 3), Height = 32, Margin = new(0, 6, 20, 0) };
-        var size = new Slider { Minimum = 16, Maximum = 48, Value = options.Size, Margin = new(0, 10, 20, 0) };
+        StylePicker(mode); StylePicker(corner); var size = new Slider { Minimum = 16, Maximum = 48, Value = options.Size, Margin = new(0, 10, 20, 0) };
         var opacity = new Slider { Minimum = 0, Maximum = 100, Value = options.Opacity, Margin = new(0, 10, 20, 0) };
-        StackPanel Pair(string name, Control c) { var s = new StackPanel(); s.Children.Add(Label(name)); s.Children.Add(c); return s; }
-        settings.Children.Add(Section(Columns(Pair("Tampilan", mode), Pair("Posisi", corner), Pair("Ukuran teks", size), Pair("Kepekatan latar", opacity))));
-        settings.Children.Add(Section(Label("Tekan F8 atau gunakan tombol overlay di kanan atas. Untuk bermain, pilih mode jendela atau borderless.", 15, Muted)));
-        void Change() { options = new() { Mode = mode.SelectedIndex, Corner = corner.SelectedIndex, Size = size.Value, Opacity = opacity.Value }; if (overlay.IsVisible) RenderOverlay(); }
+        var sizeLabel = Label("", 14, Lime, true); var opacityLabel = Label("", 14, Lime, true);
+        var mini = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(18) };
+        var preview = new Grid { Height = 255, ClipToBounds = true };
+        preview.Children.Add(new System.Windows.Controls.Image { Source = Scenery(), Stretch = Stretch.UniformToFill });
+        preview.Children.Add(mini);
+        preview.SizeChanged += (_, _) => preview.Clip = new RectangleGeometry(new Rect(0, 0, preview.ActualWidth, preview.ActualHeight), 10, 10);
+        var inputs = Stack(Label("Tampilan overlay", 20, White, true), Space(Columns(Stack(Label("Mode", 13, Muted), mode), Stack(Label("Posisi", 13, Muted), corner)), 0, 17), Space(Ends(Label("Ukuran teks"), sizeLabel), 0, 18, 20), size, Space(Ends(Label("Kepekatan latar"), opacityLabel), 0, 14, 20), opacity);
+        settings.Children.Add(PanelBox(Stack(Columns(inputs, preview), Rule(), Label("Pratinjau memakai data PC saat ini. Tekan F8 untuk melihat ukuran asli di layar utama.", 14, Muted)), 22));
+        void Change()
+        {
+            options = new() { Mode = mode.SelectedIndex, Corner = corner.SelectedIndex, Size = size.Value, Opacity = opacity.Value };
+            sizeLabel.Text = $"{size.Value:0} px"; opacityLabel.Text = $"{opacity.Value:0}%";
+            mini.HorizontalAlignment = options.Corner % 2 == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            mini.VerticalAlignment = options.Corner < 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+            if (overlay.IsVisible || settings.IsVisible) RenderOverlay();
+        }
+        previewLines = mini;
+        size.TickFrequency = 1; size.IsSnapToTickEnabled = true; opacity.TickFrequency = 5; opacity.IsSnapToTickEnabled = true;
         mode.SelectionChanged += (_, _) => Change(); corner.SelectionChanged += (_, _) => Change(); size.ValueChanged += (_, _) => Change(); opacity.ValueChanged += (_, _) => Change(); Change();
     }
     void Toggle()
@@ -68,6 +82,7 @@ sealed partial class Main
         if (overlay.IsVisible) overlay.Hide(); else { RenderOverlay(); overlay.Show(); RenderOverlay(); }
         overlayButton.Content = (registered ? "F8   " : "") + (overlay.IsVisible ? "Sembunyikan overlay" : "Tampilkan overlay");
     }
+    StackPanel? previewLines;
     string prior = "";
     void RenderOverlay()
     {
@@ -97,7 +112,14 @@ sealed partial class Main
             Line("CPU", "#55CCFF", cpu.PadLeft(7) + extra(s.CpuTemp, s.Clock)); Line("RAM", "#55CCFF", ram.PadLeft(7));
         }
         Line("FPS", White, fps);
-        lines.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        lines.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); if (!overlay.IsVisible) lines.Arrange(new Rect(lines.DesiredSize));
+        if (previewLines != null)
+        {
+            previewLines.Children.Clear();
+            var brush = new VisualBrush(lines) { Stretch = Stretch.Fill };
+            double scale = Math.Min(.46, Math.Min(370 / lines.DesiredSize.Width, 210 / lines.DesiredSize.Height));
+            previewLines.Children.Add(new Border { Width = lines.DesiredSize.Width * scale, Height = lines.DesiredSize.Height * scale, Background = brush });
+        }
         var screen = SystemParameters.WorkArea;
         overlay.Left = o.Corner % 2 == 0 ? screen.Left + 16 : screen.Right - lines.DesiredSize.Width - 16;
         overlay.Top = o.Corner < 2 ? screen.Top + 16 : screen.Bottom - lines.DesiredSize.Height - 16;
@@ -123,7 +145,15 @@ sealed partial class Main
         var output = System.IO.Path.Combine(AppContext.BaseDirectory, "check.txt");
         try
         {
-            await Task.Delay(3500);
+            void Snap(string name)
+            {
+                UpdateLayout(); var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(this);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                using (var img = File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, name + ".png"))) encoder.Save(img);
+            }
+            await Task.Delay(4500); Snap("idle");
             var anim = new System.Windows.Media.Animation.DoubleAnimation(.45, 1, TimeSpan.FromSeconds(.5)) { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
             fields["cpuTitle"].BeginAnimation(UIElement.OpacityProperty, anim);
             var test = new Target(Process.GetCurrentProcess().ProcessName, Environment.ProcessId);
@@ -131,14 +161,10 @@ sealed partial class Main
             StartStop(); Toggle();
             await Task.Delay(8500);
             var r = capture.Read();
-            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
-            bmp.Render(this);
-            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
-            using (var img = File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, "check.png"))) encoder.Save(img);
+            Snap("check");
             var s = sample;
             File.WriteAllText(output, $"fps={r.Current} count={r.Count} peak={r.Peak} avg={r.Avg} low={r.Low} ms={r.Ms} state={r.State} cpu={s.CPU} temp={s.CpuTemp} clock={s.Clock} gtemp={s.GpuTemp} gpu={s.Graphics} load={s.GPU} vram={s.Vram} ram={s.Used} disks={string.Join(" ", s.Disks)} overlay={overlay.IsVisible} hotkey={registered}");
-            Page(1); Page(2); Page(0); Toggle(); StartStop();
+            Page(1); await Task.Delay(320); Snap("session"); Page(2); await Task.Delay(320); Snap("viewer"); Page(0); Toggle(); StartStop(); WindowState = WindowState.Minimized; await Task.Delay(300); WindowState = WindowState.Normal; Width = 990; await Task.Delay(400); Snap("narrow");
         }
         catch (Exception e) { File.WriteAllText(output, e.ToString()); }
         finally { Close(); }

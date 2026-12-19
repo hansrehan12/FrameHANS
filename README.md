@@ -1,8 +1,17 @@
-# FrameHANS
+# FrameHANS v1.1.0
 
 Monitor FPS dan hardware lokal untuk Windows 11 x64. Aplikasi desktop ini memakai C#, .NET 10 dan WPF. Tidak perlu Python, akun, atau internet saat memantau.
 
+## Yang baru di v1.1.0
+
+- **Monitor PC** menampilkan grafik CPU, GPU, dan RAM berdampingan. Tabel penyimpanan memisahkan kapasitas drive dari aktivitas baca dan tulis.
+- **Sesi FPS** menampilkan FPS saat ini, rata-rata, puncak, dan 1% low setelah rekaman dimulai. Grafik waktu antar-frame membantu melihat kapan gerakan mulai tersendat.
+- **FPS Viewer** menampilkan pratinjau overlay dengan data PC saat ini. Coba posisi, ukuran teks, dan kepekatan latar sebelum menampilkannya di game.
+- **Jendela aplikasi** memakai logo baru dan bilah judul gelap. Gunakan tombol kanan atas untuk meminimalkan, memperbesar, memulihkan ukuran, atau menutup jendela.
+
 ## Mulai memakai
+
+Jika baru mengunduh kode dari GitHub, ikuti [langkah build](#build-dari-source) untuk membuat aplikasi terlebih dahulu.
 
 1. Buka `app/FrameHANS.exe`. Biarkan file pendamping di folder yang sama. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
 2. Jalankan game dalam mode jendela atau borderless. Masuk ke area bermain.
@@ -34,7 +43,9 @@ Script mengambil PresentMon 2.6.1 x64 dari rilis resmi jika belum tersedia, meme
 
 ## Pemeriksaan lokal
 
-Tutup aplikasi lalu jalankan `app\FrameHANS.exe --check` untuk menguji pembacaan FPS dengan animasi WPF internal. Overlay muncul sementara. Hasil check.txt dan check.png hanya disimpan lokal. Tes ini menguji pencatatan frame dan tidak mengukur kemampuan game. Pengaturan overlay tersimpan di settings.json di samping EXE. Tidak ada unggahan otomatis.
+Tutup aplikasi lalu jalankan `app\FrameHANS.exe --check` untuk menguji pembacaan FPS dengan animasi WPF internal. Overlay akan muncul sementara dan jendela akan mengecil, kembali, lalu menutup sendiri. Hasil FPS ini hanya berlaku untuk animasi uji.
+
+FrameHANS menyimpan hasil pemeriksaan di samping EXE. Berkas `check.txt` berisi statistik pengujian. Gambar `idle.png`, `check.png`, `session.png`, `viewer.png`, dan `narrow.png` memperlihatkan tampilan pada setiap tahap. Pengaturan overlay tersimpan di `settings.json`. Semua berkas ini tetap lokal.
 
 ## Batasan
 

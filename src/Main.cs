@@ -28,7 +28,7 @@ sealed class Options
 
 sealed partial class Main : Window
 {
-    const string Gold = "#FFBB58", Blue = "#84A4FF", Green = "#61E89D", Purple = "#CD96FF", Pink = "#EC90D4", Muted = "#ACB2BF", White = "#F7F8FF";
+    const string Gold = Lime, Blue = "#84A4FF", Green = "#61E89D", Purple = "#CD96FF", Pink = "#EC90D4", Muted = "#ACB2BF", White = "#F7F8FF";
     static SolidColorBrush Paint(string color) => new((Color)ColorConverter.ConvertFromString(color));
     static TextBlock Label(string text, double size = 14, string color = White, bool bold = false) => new()
     {
@@ -65,10 +65,10 @@ sealed partial class Main : Window
             Cursor = System.Windows.Input.Cursors.Hand
         };
         var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
         border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
         border.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter)); presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center); presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center); border.AppendChild(presenter);
         b.Template = new ControlTemplate(typeof(Button)) { VisualTree = border };
         b.MouseEnter += (_, _) => b.Opacity = .78; b.MouseLeave += (_, _) => b.Opacity = 1;
         b.Click += (_, _) => action(); return b;
@@ -77,36 +77,20 @@ sealed partial class Main : Window
     readonly Dictionary<string, TextBlock> fields = new();
     TextBlock Value(string id, double size = 18, string color = White)
     {
-        var t = Label("—", size, color, true); fields.Add(id, t); return t;
+        var t = Label("—", size, color, true); if (id == "busy") t.ToolTip = "Beban thread CPU tersibuk"; fields.Add(id, t); return t;
     }
     StackPanel Stat(string id, string caption, string color = White, double size = 19)
     {
         var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         s.Children.Add(Label(caption, 13, Muted)); s.Children.Add(Value(id, size, color)); return s;
     }
-    readonly Dictionary<string, Polyline> rings = new();
-    StackPanel Dial(string id, string title, string color)
-    {
-        var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 8, 0, 8) };
-        var g = new Grid { Width = 102, Height = 91 };
-        g.Children.Add(Arc("#2B2E37", 100));
-        rings[id] = Arc(color, 0); g.Children.Add(rings[id]);
-        var t = Value(id, 20); t.HorizontalAlignment = HorizontalAlignment.Center; g.Children.Add(t);
-        box.Children.Add(g); var l = Label(title, 13, Muted); l.HorizontalAlignment = HorizontalAlignment.Center; box.Children.Add(l); return box;
-    }
-    static Polyline Arc(string color, double amount) => new() { Stroke = Paint(color), StrokeThickness = 8, Points = Circle(amount) };
-    static PointCollection Circle(double amount)
-    {
-        var points = new PointCollection(); for (int i = 0; i <= Math.Clamp(amount, 0, 100); i++)
-        {
-            var r = (135 + i * 2.7) * Math.PI / 180; points.Add(new(51 + 42 * Math.Cos(r), 48 + 42 * Math.Sin(r)));
-        }
-        return points;
-    }
     static Grid Chart(Polyline line, string color, int height)
     {
         var g = new Grid { Height = height, Margin = new(0, 6, 0, 6), ClipToBounds = true };
         for (int i = 0; i < 4; i++) g.Children.Add(new Border { Height = 1, Background = Paint("#30333A"), VerticalAlignment = VerticalAlignment.Top, Margin = new(0, i * (height - 1) / 3d, 0, 0) });
+        var tint = Paint(color).Color;
+        var fill = new Polygon { Fill = new LinearGradientBrush(Color.FromArgb(55, tint.R, tint.G, tint.B), Color.FromArgb(0, tint.R, tint.G, tint.B), 90) };
+        g.Children.Add(fill); g.Tag = fill;
         line.Stroke = Paint(color); line.StrokeThickness = 2; g.Children.Add(line); return g;
     }
     static void Plot(Polyline line, double[] data, double scale)
@@ -114,6 +98,11 @@ sealed partial class Main : Window
         var g = (Grid)line.Parent; var pts = new PointCollection();
         for (int i = 0; i < data.Length; i++) pts.Add(new(i * g.ActualWidth / Math.Max(1, data.Length - 1), g.ActualHeight - 2 - Math.Clamp(data[i] / scale, 0, 1) * (g.ActualHeight - 4)));
         line.Points = pts;
+        if (g.Tag is Polygon fill && pts.Count > 1)
+        {
+            var area = new PointCollection(pts); area.Add(new(g.ActualWidth, g.ActualHeight)); area.Add(new(0, g.ActualHeight)); fill.Points = area;
+        }
+        else if (g.Tag is Polygon empty) empty.Points = null;
     }
     readonly Polyline fpsGraph = new(), gpuGraph = new(), timeGraph = new();
     readonly StackPanel disks = new(), pc = new(), session = new(), settings = new();
@@ -131,45 +120,60 @@ sealed partial class Main : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     static string F(double? x, string unit = "", string format = "0") => x is double v && double.IsFinite(v) ? v.ToString(format) + unit : "—";
     void Set(string key, string s) => fields[key].Text = s;
-    void Gauge(string key, double? v, string unit) { Set(key, F(v, unit)); rings[key].Points = Circle(v ?? 0); }
+    void Gauge(string key, double? v, string unit) { Set(key, F(v, unit)); }
     public Main()
     {
-        Title = "FrameHANS"; Width = 1170; Height = Math.Min(887, SystemParameters.WorkArea.Height - 24); MinWidth = 990; MinHeight = 580;
-        Background = Paint("#111216"); FontFamily = new FontFamily("Segoe UI"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Title = "FrameHANS"; MinWidth = 990; MinHeight = 560; Width = Math.Min(1190, SystemParameters.WorkArea.Width); Height = Math.Min(814, SystemParameters.WorkArea.Height - 16);
+        Background = Paint(Base); FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         try { options = JsonSerializer.Deserialize<Options>(File.ReadAllText(config)) ?? new(); } catch { }
         reading = capture.Read();
-        var body = new StackPanel { Margin = new(22, 0, 22, 0) };
-        Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var title = Row(Label("◴  ", 31, Gold, true), Label("Frame", 25, White, true), Label("HANS", 25, Gold, true));
-        var nav = Row(Btn("Monitor PC", () => Page(0)), Btn("Sesi FPS", () => Page(1)), Btn("FPS Viewer", () => Page(2)));
-        nav.HorizontalAlignment = HorizontalAlignment.Center;
-        var hot = Btn("F8   Tampilkan overlay", Toggle); hot.HorizontalAlignment = HorizontalAlignment.Right; overlayButton = hot;
-        var head = new DockPanel { Margin = new(16, 13, 16, 13) }; DockPanel.SetDock(hot, Dock.Right); head.Children.Add(hot); head.Children.Add(title); head.Children.Add(nav); body.Children.Add(head);
-        start = Btn("Mulai", StartStop, true);
-        var select = Row(targets, Btn("Muat ulang", Refresh), start);
-        var bar = new DockPanel(); bar.Children.Add(select); status.Margin = new(14, 0, 0, 0); bar.Children.Add(status); body.Children.Add(Section(bar));
-        var graph = new StackPanel(); graph.Children.Add(Value("fpsScale", 13, Muted)); graph.Children.Add(Chart(fpsGraph, Gold, 78));
-        body.Children.Add(Section(Columns(Columns(Stat("fps", "FPS kini", Gold, 39), Stat("avg", "Rata-rata"), Stat("peak", "Puncak"), Stat("low", "1% low")), graph)));
-        body.Children.Add(pc); body.Children.Add(session); body.Children.Add(settings);
-        var cpu = new StackPanel(); cpu.Children.Add(Value("cpuTitle", 17, Blue)); cpu.Children.Add(Columns(Dial("cpu", "Beban", Blue), Dial("temp", "Suhu", Blue), Dial("busy", "Thread tersibuk", Blue)));
-        cpu.Children.Add(Columns(Stat("clock", "Frekuensi"), Stat("power", "Daya CPU"), Stat("fan", "Kipas CPU")));
-        var gpu = new StackPanel(); gpu.Children.Add(Value("gpuTitle", 17, Green)); gpu.Children.Add(Value("gpuLine", 15)); gpu.Children.Add(Chart(gpuGraph, Green, 96));
-        gpu.Children.Add(Columns(Stat("vram", "VRAM terpakai"), Stat("gclock", "Frekuensi"), Stat("gpower", "Daya GPU")));
-        pc.Children.Add(Columns(Section(cpu), Section(gpu)));
-        var ram = new StackPanel(); ram.Children.Add(Value("ramTitle", 17, Purple)); ram.Children.Add(Columns(Dial("ram", "Beban", Purple), Stat("used", "Terpakai"), Stat("free", "Tersedia"), Stat("cache", "Cache")));
-        var disk = new StackPanel(); disk.Children.Add(Label("Disk    ·    Kapasitas dan aktivitas", 17, Pink, true)); disk.Children.Add(disks);
-        pc.Children.Add(Columns(Section(ram), Section(disk)));
-        session.Children.Add(Section(Columns(Stat("duration", "Durasi"), Stat("count", "Frame"), Stat("min", "FPS minimum"), Stat("ms", "Frame terakhir"), Btn("Ekspor CSV", Export))));
-        session.Children.Add(Value("timeTitle", 16, Gold)); session.Children.Add(Chart(timeGraph, Gold, 170));
-        session.Children.Add(Label("Garis menunjukkan frame terakhir tiap detik. Lonjakan tinggi berarti jeda antar-frame lebih lama.", 14, Muted));
-        SetupViewer(); Page(0);
-        body.Children.Add(Section(Label("F8 untuk overlay     ·     — berarti data belum tersedia     ·     FPS dihitung per proses, pemakaian hardware untuk seluruh PC", 13, Muted)));
+        var body = Space(new StackPanel(), 26, 0, 26, 18);
+        overlayButton = Btn("F8    Tampilkan overlay", Toggle);
+        BuildWindow(body);
+        start = Btn("Mulai", StartStop, true); start.Width = 94; start.Height = 40;
+        StylePicker(targets); targets.Width = 250;
+        refresh = Btn("Muat ulang", Refresh); refresh.Height = 40;
+        var pick = Row(targets, Space(refresh, 9, 0, 5), start);
+        welcome.Children.Add(Label("Pantau FPS game", 31, White, true));
+        welcome.Children.Add(Space(Label("Pilih game yang sedang berjalan untuk mulai merekam.", 15, "#C1CAD6"), 0, 5, 0, 22));
+        live.Children.Add(Columns(Stat("fps", "FPS sekarang", Lime, 37), Stat("avg", "Rata-rata"), Stat("peak", "Puncak"), Stat("low", "1% low")));
+        live.Margin = new(0, 0, 0, 14);
+        var controls = Stack(welcome, live, pick, Space(status, 0, 10)); controls.VerticalAlignment = VerticalAlignment.Center;
+        status.Text = "Game belum muncul? Klik Muat ulang."; status.FontSize = 13;
+        var hero = new Grid { Height = 211, ClipToBounds = true };
+        landscape.Children.Add(new System.Windows.Controls.Image { Source = Scenery(), Stretch = Stretch.Fill });
+        landscape.HorizontalAlignment = HorizontalAlignment.Right; landscape.SizeChanged += (_, _) => landscape.Clip = new RectangleGeometry(new Rect(0, 0, landscape.ActualWidth, landscape.ActualHeight), 13, 13);
+        hero.SizeChanged += (_, _) => landscape.Width = Math.Max(0, Math.Min(765, hero.ActualWidth - 330));
+        hero.Children.Add(landscape);
+        var chart = Space(Stack(Value("fpsScale", 13, Muted), Chart(fpsGraph, Lime, 120)), 552, 26, 24);
+        hero.Children.Add(chart); chart.Visibility = Visibility.Collapsed;
+        live.IsVisibleChanged += (_, _) => chart.Visibility = live.Visibility;
+        controls.HorizontalAlignment = HorizontalAlignment.Left; controls.Width = 505; hero.Children.Add(Space(controls, 26));
+        body.Children.Add(PanelBox(hero, 0));
+        body.Children.Add(Space(pc, 0, 16)); body.Children.Add(Space(session, 0, 16)); body.Children.Add(Space(settings, 0, 16));
+        Border Meter(string title, string id, Polyline plot, string color, params UIElement[] detail)
+        {
+            var heading = Stack(Label(title, 17, color, true), Space(Value(id + "Title", 13, Muted), 0, 4));
+            var big = Value(id, 30);
+            var graph = Chart(plot, color, 56); graph.ToolTip = "Beban selama 60 detik terakhir, skala 0–100%";
+            return PanelBox(Stack(Ends(heading, big), Space(graph, 0, 17, 0, 11), Columns(detail)), 19);
+        }
+        var cpu = Meter("CPU", "cpu", cpuGraph, Mint, Stat("clock", "Frekuensi", White, 16), Stat("busy", "Max thread", White, 16), Stat("temp", "Suhu", White, 16));
+        var gpu = Meter("GPU", "gpu", gpuGraph, Lilac, Stat("vram", "VRAM", White, 16), Stat("gclock", "Frekuensi", White, 16), Stat("gtemp", "Suhu", White, 16));
+        var ram = Meter("RAM", "ram", ramGraph, "#77B5FF", Stat("used", "Terpakai", White, 16), Stat("free", "Tersedia", White, 16), Stat("cache", "Cache", White, 16));
+        pc.Children.Add(Columns(Space(cpu, 0, 0, 10), Space(gpu, 5, 0, 5), Space(ram, 10)));
+        pc.Children.Add(Space(PanelBox(Stack(Ends(Label("Penyimpanan", 18, White, true), Label("Aktivitas seluruh PC", 13, Muted)), Rule(), disks), 18), 0, 16));
+        pc.Children.Add(Space(Ends(Row(Label("Daya CPU    ", 13, Muted), Value("power", 13), Label("        Kipas CPU    ", 13, Muted), Value("fan", 13), Label("        Daya GPU    ", 13, Muted), Value("gpower", 13)), Label("—   Sensor belum tersedia", 13, Muted)), 4, 14, 4));
+        session.Children.Add(PanelBox(Stack(Ends(Label("Ringkasan sesi", 21, White, true), Btn("Ekspor CSV", Export)), Rule(), Columns(Stat("duration", "Durasi"), Stat("count", "Frame"), Stat("min", "FPS minimum"), Stat("ms", "Frame terakhir")), Rule(), Value("timeTitle", 15, Lime), Chart(timeGraph, Lime, 155), Label("Sampel terakhir tiap detik. Lonjakan tinggi menunjukkan jeda antar-frame yang lebih lama.", 14, Muted)), 24));
+        SetupViewer(); Page(0); live.Visibility = Visibility.Collapsed;
         Loaded += (_, _) => { Register(); Refresh(); UpdateHardware(); timer.Start(); };
         timer.Tick += (_, _) => Tick();
         Closed += (_, _) => { closed = true; timer.Stop(); overlay.Close(); capture.Dispose(); if (!polling) reader.Dispose(); Save(); };
     }
     void Page(int n)
     {
+        for (int i = 0; i < tabs.Length; i++) { tabs[i].Background = i == n ? Paint("#27352C") : Brushes.Transparent; tabs[i].Foreground = Paint(i == n ? Lime : Muted); }
         pc.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
         session.Visibility = n == 1 ? Visibility.Visible : Visibility.Collapsed;
         settings.Visibility = n == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -203,6 +207,11 @@ sealed partial class Main : Window
     {
         if (capture.Exited) Stop();
         reading = capture.Read(); var r = reading;
+        bool show = capture.Active || r.Count > 0;
+        welcome.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        live.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        landscape.Visibility = welcome.Visibility;
+        if (refresh != null) { refresh.IsEnabled = !capture.Active; refresh.Opacity = capture.Active ? .45 : 1; }
         if (capture.Active) status.Text = r.State + "   ·   " + TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss");
         Set("fps", r.Current > 0 ? F(r.Current) : "—"); Set("avg", r.Count > 0 ? F(r.Avg, "", "0.0") : "—"); Set("peak", r.Peak > 0 ? F(r.Peak) : "—"); Set("low", r.Count >= 100 ? F(r.Low, "", "0.0") : "—");
         Set("duration", TimeSpan.FromSeconds(r.Seconds).ToString(@"hh\:mm\:ss")); Set("count", F(r.Count)); Set("min", r.Peak > 0 ? F(r.Min) : "—"); Set("ms", r.Ms > 0 ? F(r.Ms, " ms", "0.0") : "—");
@@ -210,7 +219,7 @@ sealed partial class Main : Window
         Set("fpsScale", $"FPS   ·   hingga 60 detik terakhir   ·   0–{top}"); Set("timeTitle", $"Waktu antar-frame    ·    0–{limit} ms");
         Plot(fpsGraph, r.History, top); Plot(timeGraph, r.Times, limit);
         if (++ticks % 4 == 0) UpdateHardware();
-        if (overlay.IsVisible) RenderOverlay();
+        if (overlay.IsVisible || settings.IsVisible) RenderOverlay();
     }
     async void UpdateHardware()
     {
@@ -218,19 +227,25 @@ sealed partial class Main : Window
         try
         {
             sample = await Task.Run(reader.Poll); if (closed) return; var s = sample;
-            Set("cpuTitle", "CPU    ·    " + s.Processor); Gauge("cpu", s.CPU, "%"); Gauge("temp", s.CpuTemp, "°C"); Gauge("busy", s.Busy, "%");
+            Set("cpuTitle", s.Processor.Replace(" 6-Core Processor", "").Trim()); Gauge("cpu", s.CPU, "%"); Gauge("temp", s.CpuTemp, "°C"); Gauge("busy", s.Busy, "%");
             Set("clock", F(s.Clock, " MHz")); Set("power", F(s.Power, " W")); Set("fan", F(s.Fan, " RPM"));
-            Set("gpuTitle", "GPU    ·    " + s.Graphics); Set("gpuLine", "Beban  " + F(s.GPU, "%") + "      Suhu  " + F(s.GpuTemp, " °C"));
+            Set("gpuTitle", s.Graphics.Replace("(R)", "").Replace("(TM)", "").Replace(" Graphics", "")); Set("gpu", F(s.GPU, "%")); Set("gtemp", F(s.GpuTemp, "°C"));
             if (s.GPU.HasValue) { gpuHistory.Add(s.GPU.Value); if (gpuHistory.Count > 60) gpuHistory.RemoveAt(0); }
             Plot(gpuGraph, gpuHistory.ToArray(), 100); Set("vram", F(s.Vram, " GB", "0.00")); Set("gclock", F(s.GClock, " MHz")); Set("gpower", F(s.GPower, " W"));
-            Set("ramTitle", "RAM    ·    " + F(s.Total, " GB", "0.0")); Gauge("ram", s.Total > 0 ? s.Used / s.Total * 100 : null, "%");
+            Set("ramTitle", F(s.Total, " GB tersedia untuk sistem", "0.0")); Gauge("ram", s.Total > 0 ? s.Used / s.Total * 100 : null, "%");
             Set("used", F(s.Used, " GB", "0.0")); Set("free", F(s.Total - s.Used, " GB", "0.0")); Set("cache", F(s.Cache, " GB", "0.0"));
-            disks.Children.Clear(); disks.Children.Add(Columns(Label("Terpakai", 13, Muted), Label("Aktif", 13, Muted), Label("Baca MB/s", 13, Muted), Label("Tulis MB/s", 13, Muted)));
+            void History(Polyline line, List<double> history, double? val) { if (val == null) return; history.Add(val.Value); if (history.Count > 60) history.RemoveAt(0); Plot(line, history.ToArray(), 100); }
+            History(cpuGraph, cpuHistory, s.CPU); History(ramGraph, ramHistory, s.Total > 0 ? s.Used / s.Total * 100 : null);
+            Grid DiskRow(params UIElement[] values) { var row = Columns(values); row.ColumnDefinitions[0].Width = new(0.65, GridUnitType.Star); row.ColumnDefinitions[1].Width = new(2.7, GridUnitType.Star); row.ColumnDefinitions[2].Width = new(1.55, GridUnitType.Star); return row; }
+            disks.Children.Clear(); disks.Children.Add(DiskRow(new[] { "Drive", "Ruang terpakai", "Kapasitas", "Aktif", "Baca MB/s", "Tulis MB/s" }.Select(q => Label(q, 13, Muted)).ToArray()));
             foreach (var d in s.Disks)
             {
-                var info = new StackPanel(); info.Children.Add(Label($"{d.Name} {d.Used:0}/{d.Total:0} GB", 13));
-                info.Children.Add(new ProgressBar { Height = 5, Margin = new(0, 4, 12, 0), Maximum = d.Total, Value = d.Used, Foreground = Paint(Pink), Background = Paint("#30323A"), BorderThickness = new(0) });
-                var line = Columns(info, Label(F(d.Active, "%"), 15, Pink, true), Label(F(d.Read, "", "0.0")), Label(F(d.Write, "", "0.0")));
+                var ratio = d.Total > 0 ? d.Used / d.Total : 0;
+                var bar = new Grid { Height = 6, Margin = new(0, 0, 42, 0) };
+                bar.Children.Add(new Border { Background = Paint("#343C49"), CornerRadius = new(3) });
+                var fill = new Border { Background = Paint(ratio > .9 ? "#FFAF73" : Mint), CornerRadius = new(3), RenderTransform = new ScaleTransform(ratio, 1) };
+                bar.Children.Add(fill);
+                var line = DiskRow(Label(d.Name, 15, White, true), bar, Label($"{d.Used:0} / {d.Total:0} GB", 14), Label(F(d.Active, "%"), 14, White, true), Label(F(d.Read, "", "0.0")), Label(F(d.Write, "", "0.0")));
                 line.Margin = new(0, 8, 0, 0); disks.Children.Add(line);
             }
         }
