@@ -14,12 +14,18 @@ Monitor FPS dan hardware lokal untuk Windows 11 x64. Aplikasi desktop ini memaka
 Jika baru mengunduh kode dari GitHub, ikuti [langkah build](#build-dari-source) untuk membuat aplikasi terlebih dahulu.
 
 1. Buka `app/FrameHANS.exe`. Biarkan file pendamping di folder yang sama. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
-2. Jalankan game dalam mode jendela atau borderless. Masuk ke area bermain.
+2. Jalankan game dan masuk ke area bermain. Pilihan Fullscreen bisa tetap digunakan jika Windows mendukung komposisi overlay pada game itu.
 3. Klik **Muat ulang**, pilih proses game berdasarkan nama dan PID, lalu klik **Mulai**. Hindari memilih launcher.
 4. Tekan **F8** untuk menampilkan atau menyembunyikan overlay. Di **FPS Viewer**, pilih FPS saja, Ringkas atau Detail. Atur posisi, ukuran dan kepekatan latar.
 5. Klik **Stop**, buka **Sesi FPS** dan pilih **Ekspor CSV** untuk menyimpan ringkasan. Sesi baru mengganti data sebelumnya.
 
-Jika tombol F8 dipakai aplikasi lain, gunakan tombol overlay di kanan atas. Overlay menempel di layar utama dan dapat terlihat di atas aplikasi lain. Sembunyikan sebelum membagikan layar.
+Jika tombol F8 dipakai aplikasi lain, gunakan tombol overlay di kanan atas. Saat game yang direkam aktif dan memenuhi layar, overlay mengikuti monitor game. Saat berpindah aplikasi, overlay dapat terlihat di desktop. Sembunyikan sebelum membagikan layar.
+
+### Fullscreen
+
+Tab **FPS Viewer** menampilkan mode presentasi yang dilaporkan PresentMon. FrameHANS memeriksa urutan jendela saat game aktif dan mengembalikan jendela overlay ke depan tanpa mengambil fokus. Aplikasi tidak mengubah mode layar game atau menyisipkan kode ke proses game.
+
+Pilihan Fullscreen dalam menu game dapat memakai beberapa jalur tampilan Windows. Dalam mode eksklusif seperti `Hardware: Legacy Flip`, overlay eksternal bisa tertutup meskipun pencatatan FPS tetap berjalan. Ikuti aturan game dan anti-cheat yang berlaku.
 
 ## Membaca hasil
 

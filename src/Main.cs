@@ -220,6 +220,7 @@ sealed partial class Main : Window
         Plot(fpsGraph, r.History, top); Plot(timeGraph, r.Times, limit);
         if (++ticks % 4 == 0) UpdateHardware();
         if (overlay.IsVisible || settings.IsVisible) RenderOverlay();
+        UpdatePlacement();
     }
     async void UpdateHardware()
     {

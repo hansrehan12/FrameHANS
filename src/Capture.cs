@@ -26,6 +26,9 @@ sealed class Capture : IDisposable
     double start = -1, last, sum, peak, min = double.MaxValue, current, ms, next;
     int frames, inSecond;
     public bool Active => child != null;
+    public int TargetPid { get; private set; }
+    public string PresentMode { get; private set; } = "";
+    int columns, pidIndex, chainIndex, timeIndex, deltaIndex, modeIndex;
     public void Start(int pid)
     {
         Stop();
@@ -36,8 +39,10 @@ sealed class Capture : IDisposable
             start = -1; chain = null; sum = last = peak = current = ms = next = 0; frames = inSecond = 0; min = double.MaxValue;
             chains.Clear(); bins.Clear(); history.Clear(); times.Clear(); idle.Reset();
             status = "Menunggu frame dari proses yang dipilih";
+            columns = 0;
+            PresentMode = "";
         }
-        var p = new Process { StartInfo = Info($"--process_id {pid} --terminate_on_proc_exit --v1_metrics --output_stdout --no_console_stats --no_track_gpu --no_track_display") };
+        var p = new Process { StartInfo = Info($"--process_id {pid} --terminate_on_proc_exit --v1_metrics --output_stdout --no_console_stats --no_track_gpu") };
         child = p;
         p.OutputDataReceived += (_, e) => { if (e.Data is string line) lock (gate) { if (child == p) Parse(line, pid); } };
         p.ErrorDataReceived += (_, e) =>
@@ -45,7 +50,7 @@ sealed class Capture : IDisposable
             if (e.Data is string line && line.Contains("error", StringComparison.OrdinalIgnoreCase))
                 lock (gate) { if (child == p) status = "ETW gagal. Periksa izin Performance Log Users."; }
         };
-        try { p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); }
+        try { p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); TargetPid = pid; }
         catch { child = null; p.Dispose(); throw; }
     }
     ProcessStartInfo Info(string args) => new(exe, "--session_name " + session + " " + args)
@@ -58,10 +63,28 @@ sealed class Capture : IDisposable
     static bool Num(string s, out double value) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
     void Parse(string line, int pid)
     {
-        // CSV v1, with GPU and display tracking off. Read from the right to tolerate commas in process names.
+        // Resolve the CSV schema once. The application name can contain commas.
         var a = line.Split(',');
-        if (a.Length < 11 || !int.TryParse(a[^10], out int id) || pid != id || !Num(a[^4], out var t) || !Num(a[^2], out var delta) || delta <= 0) return;
-        var key = a[^9];
+        if (a[0] == "Application")
+        {
+            pidIndex = Array.IndexOf(a, "ProcessID");
+            chainIndex = Array.IndexOf(a, "SwapChainAddress");
+            timeIndex = Array.IndexOf(a, "TimeInSeconds");
+            deltaIndex = Array.IndexOf(a, "msBetweenPresents");
+            modeIndex = Array.IndexOf(a, "PresentMode");
+            if (pidIndex < 0 || chainIndex < 0 || timeIndex < 0 || deltaIndex < 0)
+            {
+                columns = 0;
+                status = "Kolom PresentMon tidak sesuai.";
+                return;
+            }
+            columns = a.Length;
+            return;
+        }
+        int offset = a.Length - columns;
+        if (columns == 0 || offset < 0 || !int.TryParse(a[offset + pidIndex], out int id) || pid != id ||
+            !Num(a[offset + timeIndex], out var t) || !Num(a[offset + deltaIndex], out var delta) || delta <= 0) return;
+        var key = a[offset + chainIndex];
         if (chain != key)
         {
             if (chain != null && t - last < 2) return;
@@ -73,6 +96,7 @@ sealed class Capture : IDisposable
             chains.Clear();
         }
         else Add(t, delta);
+        if (modeIndex >= 0) PresentMode = a[offset + modeIndex];
     }
     void Add(double t, double delta)
     {
@@ -105,7 +129,7 @@ sealed class Capture : IDisposable
     public void Stop()
     {
         var p = child; if (p == null) return;
-        lock (gate) { child = null; status = frames > 0 ? "Sesi selesai" : "Tanpa frame. Cek proses dan izin ETW."; }
+        lock (gate) { child = null; TargetPid = 0; status = frames > 0 ? "Sesi selesai" : "Tanpa frame. Cek proses dan izin ETW."; }
         try
         {
             if (!p.HasExited)

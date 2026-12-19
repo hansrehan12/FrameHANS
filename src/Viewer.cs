@@ -28,6 +28,9 @@ sealed partial class Main
         SizeToContent = SizeToContent.WidthAndHeight
     };
     readonly Button overlayButton;
+    readonly FullscreenPlacement placement = new();
+    readonly TextBlock displayInfo = Label("Mode layar terdeteksi saat merekam.", 13, Muted);
+    bool followsGame;
     readonly StackPanel lines = new();
     [DllImport("user32")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
     [DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetLong(IntPtr hwnd, int index);
@@ -64,7 +67,7 @@ sealed partial class Main
         preview.Children.Add(mini);
         preview.SizeChanged += (_, _) => preview.Clip = new RectangleGeometry(new Rect(0, 0, preview.ActualWidth, preview.ActualHeight), 10, 10);
         var inputs = Stack(Label("Tampilan overlay", 20, White, true), Space(Columns(Stack(Label("Mode", 13, Muted), mode), Stack(Label("Posisi", 13, Muted), corner)), 0, 17), Space(Ends(Label("Ukuran teks"), sizeLabel), 0, 18, 20), size, Space(Ends(Label("Kepekatan latar"), opacityLabel), 0, 14, 20), opacity);
-        settings.Children.Add(PanelBox(Stack(Columns(inputs, preview), Rule(), Label("Pratinjau memakai data PC saat ini. Tekan F8 untuk melihat ukuran asli di layar utama.", 14, Muted)), 22));
+        settings.Children.Add(PanelBox(Stack(Columns(inputs, preview), Rule(), Label("F8 menampilkan overlay. Saat game memenuhi layar, overlay mengikuti monitor game.", 14, Muted), Space(displayInfo, 0, 7)), 22));
         void Change()
         {
             options = new() { Mode = mode.SelectedIndex, Corner = corner.SelectedIndex, Size = size.Value, Opacity = opacity.Value };
@@ -79,7 +82,8 @@ sealed partial class Main
     }
     void Toggle()
     {
-        if (overlay.IsVisible) overlay.Hide(); else { RenderOverlay(); overlay.Show(); RenderOverlay(); }
+        if (overlay.IsVisible) { overlay.Hide(); placement.Reset(); followsGame = false; prior = ""; }
+        else { RenderOverlay(); overlay.Show(); UpdatePlacement(); }
         overlayButton.Content = (registered ? "F8   " : "") + (overlay.IsVisible ? "Sembunyikan overlay" : "Tampilkan overlay");
     }
     StackPanel? previewLines;
@@ -120,9 +124,32 @@ sealed partial class Main
             double scale = Math.Min(.46, Math.Min(370 / lines.DesiredSize.Width, 210 / lines.DesiredSize.Height));
             previewLines.Children.Add(new Border { Width = lines.DesiredSize.Width * scale, Height = lines.DesiredSize.Height * scale, Background = brush });
         }
+        if (!followsGame) DesktopCorner();
+    }
+    void DesktopCorner()
+    {
+        var o = options;
         var screen = SystemParameters.WorkArea;
         overlay.Left = o.Corner % 2 == 0 ? screen.Left + 16 : screen.Right - lines.DesiredSize.Width - 16;
         overlay.Top = o.Corner < 2 ? screen.Top + 16 : screen.Bottom - lines.DesiredSize.Height - 16;
+    }
+    void UpdatePlacement()
+    {
+        string result = "inactive";
+        if (overlay.IsVisible && capture.Active && capture.TargetPid != Environment.ProcessId)
+            result = placement.Update(new WindowInteropHelper(overlay).Handle, Environment.ProcessId, capture.TargetPid, options.Corner);
+        else placement.Reset();
+        bool follows = result is "placed" or "tracking";
+        if (followsGame && !follows && overlay.IsVisible) DesktopCorner();
+        followsGame = follows;
+        string mode = capture.PresentMode;
+        string info = !capture.Active ? "Mulai sesi untuk mendeteksi mode layar."
+            : string.IsNullOrEmpty(mode) ? "Menunggu informasi layar dari PresentMon…"
+            : mode.StartsWith("Hardware: Legacy", StringComparison.OrdinalIgnoreCase)
+                ? mode + "   ·   Mode eksklusif dapat menutupi overlay. FPS tetap direkam."
+            : result == "unavailable" ? mode + "   ·   Posisi overlay tidak dapat diperbarui."
+            : mode + (follows ? "   ·   Mengikuti layar game" : "");
+        if (displayInfo.Text != info) displayInfo.Text = info;
     }
 }
 static class Program
