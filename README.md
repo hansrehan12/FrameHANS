@@ -1,6 +1,19 @@
-# FrameHANS v1.1.0
+# FrameHANS
 
-Monitor FPS dan hardware lokal untuk Windows 11 x64. Aplikasi desktop ini memakai C#, .NET 10 dan WPF. Pemantauan FPS dan hardware bisa berjalan offline tanpa Python atau akun.
+**Pantau FPS, 1% low, dan beban perangkat saat bermain di Windows.** Tekan **F8** untuk menyembunyikan atau menampilkan overlay sambil terus merekam sesi.
+
+**Windows 11 x64** · C# · .NET 10 · WPF · PresentMon
+
+![FPS Viewer dengan grafik frame, pratinjau overlay dan pengaturan posisi](docs/fps-viewer.png)
+
+*Angka di gambar berasal dari animasi uji internal FrameHANS. Performa setiap game dan perangkat bisa berbeda.*
+
+| Tampilan | Kegunaan |
+| --- | --- |
+| Monitor PC | Bandingkan penggunaan CPU, GPU, RAM, dan aktivitas penyimpanan. |
+| FPS Viewer | Lihat grafik 60 detik, pilih proses, lalu atur posisi, ukuran dan kepekatan overlay. |
+
+[Build dari source](#build-dari-source) · [Pemeriksaan lokal](#pemeriksaan-lokal) · [Batasan](#batasan)
 
 ## Yang baru di v1.1.0
 

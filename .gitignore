@@ -9,3 +9,5 @@
 !tools/
 !tools/PresentMon-*.txt
 !src/FrameHANS.ico
+!docs/
+!docs/fps-viewer.png
