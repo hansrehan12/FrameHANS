@@ -1,5 +1,7 @@
 # FrameHANS
 
+**Bahasa Indonesia** · [English](README.en.md)
+
 **Pantau FPS, 1% low, dan beban perangkat saat bermain di Windows.** Tekan **F8** untuk menyembunyikan atau menampilkan overlay sambil terus merekam sesi.
 
 **Windows 11 x64** · C# · .NET 10 · WPF · PresentMon

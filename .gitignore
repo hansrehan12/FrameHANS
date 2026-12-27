@@ -5,6 +5,7 @@
 !src/*.csproj
 !src/packages.lock.json
 !README.md
+!README.en.md
 !build.ps1
 !tools/
 !tools/PresentMon-*.txt
