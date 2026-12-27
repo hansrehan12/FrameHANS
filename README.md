@@ -4,6 +4,18 @@
 
 **Windows 11 x64** · C# · .NET 10 · WPF · PresentMon
 
+## Unduh FrameHANS
+
+**[Unduh installer Windows x64 (.exe)](https://github.com/hansrehan12/FrameHANS/releases/download/v1.1.0/FrameHANS-Setup.exe)** · [ZIP portabel](https://github.com/hansrehan12/FrameHANS/releases/download/v1.1.0/FrameHANS-1.1.0-win-x64.zip) · [Rilis dan checksum](https://github.com/hansrehan12/FrameHANS/releases/tag/v1.1.0)
+
+1. Buka **FrameHANS-Setup.exe** dan ikuti petunjuk instalasi. Centang opsi shortcut Desktop jika diinginkan.
+2. Buka **FrameHANS** dari menu Start. Aplikasi meminta izin Administrator secara otomatis untuk membaca sensor dan merekam FPS. Setujui permintaan Windows jika kamu memercayai file tersebut. Akun standar memerlukan kredensial administrator.
+3. Jalankan game. Tekan **F8** untuk menampilkan atau menyembunyikan overlay.
+
+Kedua paket sudah menyertakan .NET dan PresentMon. Untuk versi portabel, pilih **Extract All**, lalu buka **FrameHANS.exe** dari folder hasil ekstrak. Biarkan **PresentMon.exe** di folder yang sama. Permintaan izin Administrator juga berlaku untuk versi portabel.
+
+**Code → Download ZIP** dan **Source code** hanya berisi kode sumber. Installer dan aplikasi belum ditandatangani secara digital. Untuk menghapus versi terpasang, buka **Settings → Apps → Installed apps → FrameHANS → Uninstall**.
+
 ![FPS Viewer dengan grafik frame, pratinjau overlay dan pengaturan posisi](docs/fps-viewer.png)
 
 *Angka di gambar berasal dari animasi uji internal FrameHANS. Performa setiap game dan perangkat bisa berbeda.*
@@ -27,9 +39,7 @@
 
 ## Mulai memakai
 
-Jika baru mengunduh kode dari GitHub, ikuti [langkah build](#build-dari-source) untuk membuat aplikasi terlebih dahulu.
-
-1. Buka `app/FrameHANS.exe`. Biarkan file pendamping di folder yang sama. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
+1. Buka FrameHANS dari menu Start atau folder portabel. Jika kamu [build dari source](#build-dari-source), buka `app/FrameHANS.exe`. Tunggu beberapa detik sampai penghitung Windows memiliki dua sampel.
 2. Jalankan game dan masuk ke area bermain. Pilihan Fullscreen bisa tetap digunakan jika Windows mendukung komposisi overlay pada game itu.
 3. Deteksi otomatis siap saat FrameHANS dibuka. Begitu aplikasi aktif memenuhi layar atau dimaksimalkan, FrameHANS mulai memantau FPS. Untuk memilih manual, klik **Muat ulang**, pilih nama aplikasi, lalu klik **Mulai**. Klik **Mulai** dengan pilihan kosong untuk melanjutkan deteksi otomatis setelah menekan Stop.
 4. Tekan **F8** atau klik tombol **Overlay** di kanan atas untuk mengubah status overlay. Saat overlay mati, pemantauan FPS tetap berjalan dan overlay tetap tersembunyi saat berganti target. Di **FPS Viewer**, atur isi, posisi, ukuran, dan kepekatan latar.

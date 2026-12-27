@@ -7,11 +7,12 @@
     <PlatformTarget>x64</PlatformTarget>
     <Version>1.1.0</Version>
     <ApplicationIcon>FrameHANS.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="FrameHANS.ico" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
-    <Content Include="../tools/PresentMon*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../tools/PresentMon*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"/>
   </ItemGroup>
 </Project>
